@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>呑み決め — 4択で今夜の居酒屋が決まる</title>
+  <meta
+    name="description"
+    content="今夜どこ行く？4つの質問に直感で答えるだけで、気分にぴったりの居酒屋スタイルを提案。そのままGoogleマップでお店検索までできる『呑み決め』。"
+  />
+  <meta property="og:title" content="呑み決め — 4択で今夜の居酒屋が決まる" />
+  <meta
+    property="og:description"
+    content="4つの質問に4択で答えるだけ。今夜のベストな居酒屋スタイルを決めて、そのままGoogleマップで探せます。"
+  />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="./assets/hero.jpg" />
+  <meta name="theme-color" content="#151210" />
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Shippori+Mincho:wght@600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="site-header">
+      <button type="button" id="brand-home-btn" class="brand-link" aria-label="トップへ戻る">
+        <span class="brand-stamp" aria-hidden="true">呑</span>
+        <span class="brand-text">
+          <span class="brand-name">呑み決め</span>
+          <span class="brand-sub">Nomigime</span>
+        </span>
+      </button>
+      <button type="button" id="header-reset-btn" class="header-action" hidden>最初からやり直す</button>
+    </header>
+
+    <main>
+      <!-- Start View -->
+      <section id="view-start" class="view is-active" aria-labelledby="hero-title">
+        <article class="hero-card">
+          <div class="hero-media">
+            <img
+              src="./assets/hero.jpg"
+              alt="夕暮れの居酒屋の暖簾と提灯、湯気の立つ徳利と焼き鳥"
+              width="1277"
+              height="699"
+            />
+          </div>
+          <div class="hero-content">
+            <h1 id="hero-title" class="hero-title">今夜の一軒、<br />4択でサクッと決まる。</h1>
+            <p class="hero-lead">
+              「どこ行く？」で迷う時間を、乾杯の時間に。<br />
+              4つの質問に直感で答えるだけで、今夜の気分にぴったりな居酒屋スタイルと検索リンクを提案します。
+            </p>
+
+            <div class="area-block">
+              <label for="start-area-input" class="area-label">
+                <span>飲むエリア（駅・街の名前）</span>
+                <span class="area-optional">あとから変更OK・空欄でもOK</span>
+              </label>
+              <div class="area-input-wrap">
+                <span class="area-icon" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 1 1 16 0Z" />
+                    <circle cx="12" cy="10" r="3" />
+                  </svg>
+                </span>
+                <input
+                  id="start-area-input"
+                  class="area-input"
+                  type="text"
+                  placeholder="例：渋谷、新橋、梅田、博多..."
+                  autocomplete="off"
+                />
+                <button type="button" id="start-area-clear" class="area-clear" aria-label="エリアをクリア" hidden>×</button>
+              </div>
+              <div id="area-chips" class="area-chips" role="group" aria-label="人気エリアから選ぶ"></div>
+            </div>
+
+            <div class="start-actions">
+              <button type="button" id="btn-start-quiz" class="btn btn-primary">
+                <span>4択で今夜の居酒屋を決める</span>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M5 12h14" />
+                  <path d="m12 5 7 7-7 7" />
+                </svg>
+              </button>
+              <button type="button" id="btn-random-pick" class="btn btn-secondary">
+                <span>運まかせで一発決定</span>
+              </button>
+            </div>
+          </div>
+        </article>
+
+        <div class="feature-strip" aria-label="呑み決めの特徴">
+          <div class="feature-item">
+            <span class="feature-num">4問 × 4択</span>
+            <span class="feature-label">約20秒でサクッと完了</span>
+          </div>
+          <div class="feature-item">
+            <span class="feature-num">全16スタイル</span>
+            <span class="feature-label">せんべろから隠れ家まで</span>
+          </div>
+          <div class="feature-item">
+            <span class="feature-num">地図連携</span>
+            <span class="feature-label">そのままお店を検索</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Quiz View -->
+      <section id="view-quiz" class="view" aria-live="polite">
+        <div class="quiz-header">
+          <div class="progress-meta">
+            <div class="step-indicator">
+              質問 <strong id="quiz-step-num">1</strong> / 4
+            </div>
+            <button type="button" id="btn-quiz-back" class="back-btn">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m15 18-6-6 6-6" />
+              </svg>
+              <span>ひとつ戻る</span>
+            </button>
+          </div>
+          <div class="progress-track" id="progress-track" aria-hidden="true">
+            <div class="progress-seg"></div>
+            <div class="progress-seg"></div>
+            <div class="progress-seg"></div>
+            <div class="progress-seg"></div>
+          </div>
+        </div>
+
+        <div id="question-panel" class="question-panel">
+          <h2 id="question-title" class="question-title"></h2>
+          <p id="question-hint" class="question-hint"></p>
+          <div id="choices-grid" class="choices-grid" role="list"></div>
+          <div id="answer-trail" class="answer-trail" aria-label="これまでの選択"></div>
+        </div>
+      </section>
+
+      <!-- Deciding / Slot View -->
+      <section id="view-deciding" class="view" aria-live="polite">
+        <div class="deciding-wrap">
+          <svg class="lantern-loader" viewBox="0 0 64 80" fill="none" aria-hidden="true">
+            <path d="M32 2v10" stroke="#E89B3C" stroke-width="3" stroke-linecap="round" />
+            <rect x="21" y="12" width="22" height="5" rx="2.5" fill="#2A221D" stroke="#E89B3C" stroke-width="1.6" />
+            <rect x="12" y="17" width="40" height="46" rx="18" fill="#E89B3C" />
+            <path d="M13 28h38M12 40h40M13 52h38" stroke="#8C3E12" stroke-width="1.5" stroke-opacity="0.5" />
+            <circle cx="32" cy="40" r="9.5" fill="#C94A38" />
+            <text x="32" y="45" text-anchor="middle" font-family="serif" font-weight="700" font-size="14" fill="#F6EFE4">呑</text>
+            <rect x="21" y="63" width="22" height="5" rx="2.5" fill="#2A221D" stroke="#E89B3C" stroke-width="1.6" />
+          </svg>
+          <h2 id="deciding-title" class="deciding-title">今夜の暖簾を選んでいます…</h2>
+          <p id="deciding-slot" class="deciding-slot"></p>
+        </div>
+      </section>
+
+      <!-- Result View -->
+      <section id="view-result" class="view" aria-labelledby="result-title">
+        <article class="result-card">
+          <div class="result-banner">
+            <div class="result-top-row">
+              <span id="result-kicker" class="result-kicker">今夜のベストマッチ</span>
+              <span id="result-match-score" class="match-score">マッチ度 96%</span>
+            </div>
+            <div class="result-headline-row">
+              <div id="result-emoji" class="result-emoji" aria-hidden="true">🍢</div>
+              <div>
+                <h2 id="result-title" class="result-title"></h2>
+                <p id="result-subtitle" class="result-subtitle"></p>
+              </div>
+            </div>
+          </div>
+
+          <div class="result-body">
+            <p id="result-description" class="result-description"></p>
+
+            <div class="result-meta-grid">
+              <div class="meta-box">
+                <span class="meta-label">ひとりあたりの予算目安</span>
+                <span id="result-budget" class="meta-value"></span>
+              </div>
+              <div class="meta-box">
+                <span class="meta-label">おすすめの一杯目</span>
+                <span id="result-drink" class="meta-value"></span>
+              </div>
+            </div>
+
+            <div class="dishes-section">
+              <h3 class="section-heading">まず頼みたい鉄板メニュー</h3>
+              <ul id="result-dishes" class="dishes-list"></ul>
+            </div>
+
+            <div class="tip-box">
+              <span class="tip-label">通のコツ</span>
+              <span id="result-tip"></span>
+            </div>
+
+            <div class="result-area-row">
+              <label for="result-area-input">検索エリア：</label>
+              <input
+                id="result-area-input"
+                class="result-area-input"
+                type="text"
+                placeholder="駅名・地名を入力（空欄なら現在地周辺）"
+                autocomplete="off"
+              />
+            </div>
+
+            <div class="result-actions">
+              <a
+                id="btn-open-maps"
+                class="btn btn-primary btn-full"
+                href="#"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 1 1 16 0Z" />
+                  <circle cx="12" cy="10" r="3" />
+                </svg>
+                <span id="btn-open-maps-label">Googleマップでお店を探す</span>
+              </a>
+
+              <a
+                id="btn-open-web"
+                class="btn btn-secondary"
+                href="#"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <span>食べログ・Webで探す</span>
+              </a>
+
+              <button type="button" id="btn-copy-result" class="btn btn-secondary">
+                <span>結果をコピーして共有</span>
+              </button>
+            </div>
+          </div>
+        </article>
+
+        <section id="runners-section" class="runners-section" aria-label="次点のおすすめ候補">
+          <h3 class="runners-heading">こちらもアリ！次点の候補（タップで切替）</h3>
+          <div id="runners-grid" class="runners-grid"></div>
+        </section>
+
+        <div class="result-footer-actions">
+          <button type="button" id="btn-retry-quiz" class="btn btn-secondary">もう一度4択で選び直す</button>
+          <button type="button" id="btn-reroll-random" class="btn btn-vermilion">別のお店を運まかせで引く</button>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <p>呑み決め (Nomigime) — 今夜の一杯を、迷わず楽しく。</p>
+    </footer>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
