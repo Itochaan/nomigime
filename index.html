@@ -8,13 +8,22 @@
     name="description"
     content="今夜どこ行く？4つの質問に直感で答えるだけで、気分にぴったりの居酒屋スタイルを提案。そのままGoogleマップでお店検索までできる『呑み決め』。"
   />
+  <meta property="og:site_name" content="呑み決め (Nomigime)" />
   <meta property="og:title" content="呑み決め — 4択で今夜の居酒屋が決まる" />
   <meta
     property="og:description"
     content="4つの質問に4択で答えるだけ。今夜のベストな居酒屋スタイルを決めて、そのままGoogleマップで探せます。"
   />
   <meta property="og:type" content="website" />
-  <meta property="og:image" content="./assets/hero.jpg" />
+  <meta property="og:url" content="https://itochaan.github.io/nomigime/" />
+  <meta property="og:image" content="https://itochaan.github.io/nomigime/assets/hero.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="呑み決め — 4択で今夜の居酒屋が決まる" />
+  <meta
+    name="twitter:description"
+    content="4つの質問に4択で答えるだけ。今夜のベストな居酒屋スタイルを決めて、そのままGoogleマップで探せます。"
+  />
+  <meta name="twitter:image" content="https://itochaan.github.io/nomigime/assets/hero.jpg" />
   <meta name="theme-color" content="#151210" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -109,6 +118,21 @@
             <span class="feature-num">地図連携</span>
             <span class="feature-label">そのままお店を検索</span>
           </div>
+        </div>
+
+        <div class="start-share-bar" aria-label="アプリをシェア">
+          <button type="button" id="btn-copy-app-url" class="start-share-link">
+            <span>🔗 アプリのURLをコピー</span>
+          </button>
+          <a
+            id="btn-line-app-share"
+            class="start-share-link"
+            href="https://social-plugins.line.me/lineit/share?url=https%3A%2F%2Fitochaan.github.io%2Fnomigime%2F&text=%E4%BB%8A%E5%A4%9C%E3%81%A9%E3%81%93%E8%A1%8C%E3%81%8F%EF%BC%9F4%E6%8A%9E%E3%81%A7%E5%B1%85%E9%85%92%E5%B1%8B%E3%81%8C%E6%B1%BA%E3%81%BE%E3%82%8B%E3%80%8C%E5%91%91%E3%81%BF%E6%B1%BA%E3%82%81%E3%80%8D%F0%9F%8F%AE"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <span>💬 LINEで友達に送る</span>
+          </a>
         </div>
       </section>
 
@@ -228,17 +252,50 @@
 
               <a
                 id="btn-open-web"
-                class="btn btn-secondary"
+                class="btn btn-secondary btn-full"
                 href="#"
                 target="_blank"
                 rel="noopener noreferrer"
               >
                 <span>食べログ・Webで探す</span>
               </a>
+            </div>
 
-              <button type="button" id="btn-copy-result" class="btn btn-secondary">
-                <span>結果をコピーして共有</span>
-              </button>
+            <div class="share-panel" aria-label="診断結果のシェア">
+              <div class="share-panel-header">
+                <h3 class="share-panel-title">この結果をそのまま送れるシェア用リンク</h3>
+              </div>
+
+              <div class="share-url-preview">
+                <span id="share-url-text" class="share-url-text">https://itochaan.github.io/nomigime/</span>
+                <button type="button" id="btn-copy-link" class="btn-mini-copy">URLコピー</button>
+              </div>
+
+              <div class="share-sns-row">
+                <a
+                  id="btn-share-line"
+                  class="btn btn-share btn-line"
+                  href="#"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <span>LINEで送る</span>
+                </a>
+
+                <a
+                  id="btn-share-x"
+                  class="btn btn-share btn-x"
+                  href="#"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <span>Xでシェア</span>
+                </a>
+
+                <button type="button" id="btn-copy-result" class="btn btn-secondary btn-share btn-share-wide">
+                  <span>詳細をコピー</span>
+                </button>
+              </div>
             </div>
           </div>
         </article>

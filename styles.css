@@ -948,6 +948,134 @@ main {
   grid-column: 1 / -1;
 }
 
+/* Share Box inside Result */
+.share-panel {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.share-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.share-panel-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  letter-spacing: 0.08em;
+  margin: 0;
+}
+
+.share-url-preview {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--bg-base);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 6px 6px 6px 12px;
+  margin-bottom: 10px;
+}
+
+.share-url-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.btn-mini-copy {
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-medium);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 7px 12px;
+  border-radius: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--transition-fast), border-color var(--transition-fast);
+}
+
+.btn-mini-copy:hover {
+  background: var(--bg-surface-hover);
+  border-color: var(--border-accent);
+}
+
+.share-sns-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.btn-share {
+  padding: 11px 12px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  border-radius: var(--radius-sm);
+}
+
+.btn-line {
+  background: #06c755;
+  color: #ffffff;
+}
+
+.btn-line:hover {
+  background: #05b34c;
+}
+
+.btn-x {
+  background: #101012;
+  color: #f4ede2;
+  border-color: var(--border-medium);
+}
+
+.btn-x:hover {
+  background: #1c1c20;
+  border-color: rgba(244, 237, 226, 0.34);
+}
+
+.start-share-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+}
+
+.start-share-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 0.8rem;
+  padding: 7px 14px;
+  border-radius: 999px;
+  cursor: pointer;
+  text-decoration: none;
+  transition: all var(--transition-fast);
+}
+
+.start-share-link:hover {
+  background: var(--bg-surface-elevated);
+  border-color: var(--border-medium);
+  color: var(--text-primary);
+}
+
 /* Runner-up Candidates */
 .runners-section {
   margin-bottom: 18px;
@@ -1104,6 +1232,14 @@ main {
   .runners-grid,
   .result-actions {
     grid-template-columns: 1fr;
+  }
+
+  .share-sns-row {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .share-sns-row .btn-share-wide {
+    grid-column: 1 / -1;
   }
 
   .result-banner,

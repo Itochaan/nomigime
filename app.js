@@ -11,6 +11,7 @@ const state = {
   rankedResults: [], // [{ style, score, percent }]
   activeRankIndex: 0,
   isRandomMode: false,
+  isSharedLanding: false,
   decidingTimer: null,
 };
 
@@ -33,6 +34,7 @@ const els = {
   areaChips: document.getElementById("area-chips"),
   btnStartQuiz: document.getElementById("btn-start-quiz"),
   btnRandomPick: document.getElementById("btn-random-pick"),
+  btnCopyAppUrl: document.getElementById("btn-copy-app-url"),
 
   // Quiz view
   quizStepNum: document.getElementById("quiz-step-num"),
@@ -63,6 +65,10 @@ const els = {
   btnOpenMaps: document.getElementById("btn-open-maps"),
   btnOpenMapsLabel: document.getElementById("btn-open-maps-label"),
   btnOpenWeb: document.getElementById("btn-open-web"),
+  shareUrlText: document.getElementById("share-url-text"),
+  btnCopyLink: document.getElementById("btn-copy-link"),
+  btnShareLine: document.getElementById("btn-share-line"),
+  btnShareX: document.getElementById("btn-share-x"),
   btnCopyResult: document.getElementById("btn-copy-result"),
   runnersSection: document.getElementById("runners-section"),
   runnersGrid: document.getElementById("runners-grid"),
@@ -73,6 +79,36 @@ const els = {
 };
 
 /**
+ * URL Helpers for Deep Linking & Sharing
+ */
+function getBaseUrl() {
+  const url = new URL(window.location.href);
+  url.search = "";
+  url.hash = "";
+  return url.toString();
+}
+
+function buildResultShareUrl(styleId) {
+  const url = new URL(getBaseUrl());
+  if (styleId) {
+    url.searchParams.set("style", styleId);
+  }
+  if (state.area) {
+    url.searchParams.set("area", state.area);
+  }
+  return url.toString();
+}
+
+function syncBrowserUrl(styleId = null) {
+  try {
+    const nextUrl = styleId ? buildResultShareUrl(styleId) : getBaseUrl();
+    window.history.replaceState(null, "", nextUrl);
+  } catch {
+    // Ignore history API errors in restricted environments
+  }
+}
+
+/**
  * View Switching
  */
 function setView(viewName) {
@@ -81,6 +117,9 @@ function setView(viewName) {
     node.classList.toggle("is-active", key === viewName);
   });
   els.headerResetBtn.hidden = viewName === "start";
+  if (viewName === "start") {
+    syncBrowserUrl(null);
+  }
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
@@ -98,7 +137,7 @@ function setArea(newArea) {
   els.startAreaClear.hidden = state.area.length === 0;
   renderAreaChips();
   if (state.view === "result") {
-    updateSearchLinks();
+    updateSearchAndShareLinks();
   }
 }
 
@@ -124,6 +163,8 @@ function startQuiz() {
   state.stepIndex = 0;
   state.answers = {};
   state.isRandomMode = false;
+  state.isSharedLanding = false;
+  syncBrowserUrl(null);
   setView("quiz");
   renderQuestion();
 }
@@ -189,7 +230,6 @@ function handleChoiceSelect(questionId, choiceId, cardEl) {
   state.answers[questionId] = choiceId;
   cardEl.classList.add("is-picked");
 
-  // Brief tactile highlight before advancing
   window.setTimeout(() => {
     if (state.stepIndex < QUESTIONS.length - 1) {
       state.stepIndex += 1;
@@ -232,7 +272,6 @@ function computeRankedResults() {
       total += raw * weight;
     });
 
-    // Normalize to an intuitive 72%–99% match score
     const ratio = total / maxTheoretical;
     const percent = Math.min(99, Math.max(70, Math.round(62 + ratio * 42)));
     return { style, score: total, percent, index };
@@ -249,8 +288,8 @@ function computeRankedResults() {
 function startRandomPick() {
   clearDecidingTimer();
   state.isRandomMode = true;
+  state.isSharedLanding = false;
   const pool = [...IZAKAYA_STYLES];
-  // Fisher-Yates shuffle
   for (let i = pool.length - 1; i > 0; i -= 1) {
     const j = Math.floor(Math.random() * (i + 1));
     [pool[i], pool[j]] = [pool[j], pool[i]];
@@ -305,7 +344,10 @@ function renderResult() {
   if (!current) return;
   const { style, percent } = current;
 
-  if (state.isRandomMode) {
+  if (state.isSharedLanding && state.activeRankIndex === 0) {
+    els.resultKicker.textContent = "シェアされた今夜のおすすめ";
+    els.resultMatchScore.textContent = "共有リンクから表示";
+  } else if (state.isRandomMode) {
     els.resultKicker.textContent =
       state.activeRankIndex === 0 ? "今夜の運まかせ決定！" : `別候補 #${state.activeRankIndex + 1}`;
     els.resultMatchScore.textContent =
@@ -333,11 +375,15 @@ function renderResult() {
   });
 
   els.resultAreaInput.value = state.area;
-  updateSearchLinks();
+  els.btnRetryQuiz.textContent = state.isSharedLanding
+    ? "自分も4択で診断してみる"
+    : "もう一度4択で選び直す";
+
+  updateSearchAndShareLinks();
   renderRunners();
 }
 
-function updateSearchLinks() {
+function updateSearchAndShareLinks() {
   const current = state.rankedResults[state.activeRankIndex];
   if (!current) return;
   const { style } = current;
@@ -352,6 +398,17 @@ function updateSearchLinks() {
     : "Googleマップでお店を探す";
 
   els.btnOpenWeb.href = `https://www.google.com/search?q=${encodeURIComponent(webQuery)}`;
+
+  // Shareable deep link for this exact result + area
+  const shareUrl = buildResultShareUrl(style.id);
+  syncBrowserUrl(style.id);
+  els.shareUrlText.textContent = shareUrl;
+
+  const areaLabel = state.area ? `（${state.area}周辺）` : "";
+  const snsText = `今夜の呑み決め結果🏮${areaLabel}\n${style.emoji} ${style.name}\n予算目安：${style.budget}`;
+
+  els.btnShareLine.href = `https://social-plugins.line.me/lineit/share?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(snsText)}`;
+  els.btnShareX.href = `https://twitter.com/intent/tweet?text=${encodeURIComponent(snsText + "\n#呑み決め")}&url=${encodeURIComponent(shareUrl)}`;
 }
 
 function renderRunners() {
@@ -360,12 +417,14 @@ function renderRunners() {
     .map((item, idx) => ({ item, idx }))
     .filter(({ idx }) => idx !== state.activeRankIndex);
 
+  els.runnersSection.hidden = others.length === 0;
+
   others.forEach(({ item, idx }) => {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "runner-card";
     const rankText = idx === 0 ? "第1候補" : `第${idx + 1}候補`;
-    const scoreText = state.isRandomMode ? "切替" : `${item.percent}%`;
+    const scoreText = state.isRandomMode || state.isSharedLanding ? "切替" : `${item.percent}%`;
     btn.innerHTML = `
       <div class="runner-rank">
         <span>${item.style.emoji} ${rankText}</span>
@@ -384,23 +443,9 @@ function renderRunners() {
 }
 
 /**
- * Copy / Share Result
+ * Clipboard Helpers
  */
-async function copyResultToClipboard() {
-  const current = state.rankedResults[state.activeRankIndex];
-  if (!current) return;
-  const { style } = current;
-  const areaText = state.area ? `【エリア】${state.area}\n` : "";
-  const shareUrl = window.location.href;
-  const text = [
-    `🏮 呑み決め結果：${style.emoji} ${style.name}`,
-    areaText + `【予算目安】${style.budget}`,
-    `【おすすめの一杯】${style.firstDrink}`,
-    `【鉄板メニュー】${style.dishes.join(" / ")}`,
-    `📍 Googleマップで探す: ${els.btnOpenMaps.href}`,
-    `— 4択で決める「呑み決め」 ${shareUrl}`,
-  ].join("\n");
-
+async function copyText(text, successMsg) {
   try {
     if (navigator.clipboard && navigator.clipboard.writeText) {
       await navigator.clipboard.writeText(text);
@@ -415,10 +460,28 @@ async function copyResultToClipboard() {
       document.execCommand("copy");
       document.body.removeChild(ta);
     }
-    showToast("結果をコピーしました！LINEなどに貼り付けできます");
+    showToast(successMsg);
   } catch {
     showToast("コピーに失敗しました");
   }
+}
+
+function copyResultToClipboard() {
+  const current = state.rankedResults[state.activeRankIndex];
+  if (!current) return;
+  const { style } = current;
+  const shareUrl = buildResultShareUrl(style.id);
+  const areaText = state.area ? `【エリア】${state.area}\n` : "";
+  const text = [
+    `🏮 呑み決め結果：${style.emoji} ${style.name}`,
+    areaText + `【予算目安】${style.budget}`,
+    `【おすすめの一杯】${style.firstDrink}`,
+    `【鉄板メニュー】${style.dishes.join(" / ")}`,
+    `🔗 結果リンク: ${shareUrl}`,
+    `📍 Googleマップ: ${els.btnOpenMaps.href}`,
+  ].join("\n");
+
+  copyText(text, "詳細テキストと共有リンクをコピーしました！");
 }
 
 let toastTimer = null;
@@ -432,16 +495,48 @@ function showToast(message) {
 }
 
 /**
+ * Restore Shared Result from Query Parameters (?style=...&area=...)
+ */
+function hydrateFromUrlParams() {
+  const params = new URLSearchParams(window.location.search);
+  const areaParam = params.get("area");
+  if (areaParam) {
+    setArea(areaParam);
+  }
+
+  const styleId = params.get("style");
+  if (!styleId) return;
+
+  const matched = IZAKAYA_STYLES.find((s) => s.id === styleId);
+  if (!matched) return;
+
+  // Pick 2 complementary alternatives so the visitor can still browse
+  const others = IZAKAYA_STYLES.filter((s) => s.id !== matched.id).slice(0, 2);
+  state.isSharedLanding = true;
+  state.isRandomMode = false;
+  state.rankedResults = [matched, ...others].map((style, idx) => ({
+    style,
+    score: 0,
+    percent: idx === 0 ? 100 : 88 - idx * 4,
+  }));
+  state.activeRankIndex = 0;
+  renderResult();
+  setView("result");
+}
+
+/**
  * Event Listeners & Keyboard Support
  */
 function bindEvents() {
   els.brandHomeBtn.addEventListener("click", () => {
     clearDecidingTimer();
+    state.isSharedLanding = false;
     setView("start");
   });
 
   els.headerResetBtn.addEventListener("click", () => {
     clearDecidingTimer();
+    state.isSharedLanding = false;
     setView("start");
   });
 
@@ -461,6 +556,17 @@ function bindEvents() {
   els.btnStartQuiz.addEventListener("click", startQuiz);
   els.btnRandomPick.addEventListener("click", startRandomPick);
   els.btnQuizBack.addEventListener("click", handleQuizBack);
+
+  els.btnCopyAppUrl.addEventListener("click", () => {
+    copyText(getBaseUrl(), "「呑み決め」のURLをコピーしました！");
+  });
+
+  els.btnCopyLink.addEventListener("click", () => {
+    const current = state.rankedResults[state.activeRankIndex];
+    if (!current) return;
+    copyText(buildResultShareUrl(current.style.id), "結果の専用URLをコピーしました！");
+  });
+
   els.btnCopyResult.addEventListener("click", copyResultToClipboard);
   els.btnRetryQuiz.addEventListener("click", startQuiz);
   els.btnRerollRandom.addEventListener("click", startRandomPick);
@@ -486,3 +592,4 @@ function bindEvents() {
 // Initialize
 renderAreaChips();
 bindEvents();
+hydrateFromUrlParams();
