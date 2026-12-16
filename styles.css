@@ -48,6 +48,10 @@
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 html {
   font-size: 16px;
   scroll-behavior: smooth;
@@ -1665,6 +1669,127 @@ main {
 .b-row.is-top .b-count {
   color: var(--accent-amber);
   font-weight: 700;
+}
+
+/* Live Room Status & Member Chips */
+.room-top-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+
+.live-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(39, 174, 96, 0.16);
+  border: 1px solid rgba(82, 209, 131, 0.35);
+  color: #6ee7a0;
+}
+
+.live-badge.is-connecting {
+  background: var(--accent-amber-soft);
+  border-color: var(--border-accent);
+  color: var(--accent-amber);
+}
+
+.live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.room-refresh-btn {
+  background: transparent;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 0.76rem;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.room-refresh-btn:hover {
+  background: var(--bg-surface-elevated);
+  color: var(--text-primary);
+  border-color: var(--border-medium);
+}
+
+.room-expiry-note {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  margin: 8px 0 0;
+}
+
+.member-chips-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.member-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--bg-base);
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 0.82rem;
+  color: var(--text-primary);
+}
+
+.member-chip.is-self {
+  border-color: var(--border-accent);
+  background: var(--accent-amber-soft);
+  color: var(--accent-amber);
+  font-weight: 700;
+}
+
+.member-chip-wait {
+  border-style: dashed;
+  color: var(--text-muted);
+}
+
+.voted-box {
+  background: rgba(39, 174, 96, 0.12);
+  border: 1px solid rgba(82, 209, 131, 0.32);
+  border-radius: var(--radius-sm);
+  padding: 14px 15px;
+  margin-bottom: 14px;
+  font-size: 0.88rem;
+  color: var(--text-primary);
+}
+
+.voted-box strong {
+  color: #6ee7a0;
+}
+
+.offline-details {
+  margin-top: 8px;
+}
+
+.offline-details summary {
+  cursor: pointer;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  padding: 10px 4px;
+  user-select: none;
+}
+
+.offline-details summary:hover {
+  color: var(--text-primary);
 }
 
 @media (min-width: 560px) {

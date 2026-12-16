@@ -174,15 +174,16 @@
         </div>
       </section>
 
-      <!-- Group Tally Board View (Host / Organizer) -->
+      <!-- Group Room Creator View -->
       <section id="view-group" class="view" aria-labelledby="group-board-title">
         <article class="group-card">
-          <h2 id="group-board-title" class="group-card-title">みんなで呑み決め（グループ集計）</h2>
+          <span class="result-kicker" style="display: block; margin-bottom: 8px;">リンク1本でサイト内完結・登録不要</span>
+          <h2 id="group-board-title" class="group-card-title">みんなで集計ルームを作る</h2>
           <p class="group-card-desc">
-            目標人数ぶんの選択結果がたまると、全員の希望をもとにベストな居酒屋を自動選定します。LINEでコードを集めることも、1台の端末で順番に入力することもできます。
+            ルームを作ってリンクをLINEに貼るだけ。メンバーがサイト内で4択を選ぶと自動で集計され、<strong>目標人数（初期設定8人）が揃った瞬間に自動で居酒屋が決定</strong>します。
           </p>
 
-          <div class="group-settings-grid">
+          <div class="group-settings-grid" style="margin-bottom: 20px;">
             <div class="field-group field-full">
               <span class="field-label">目標人数（初期設定：8人）</span>
               <div class="stepper-row">
@@ -217,135 +218,147 @@
               />
             </div>
           </div>
-        </article>
-
-        <!-- Progress & Collected Votes -->
-        <article class="group-card">
-          <div class="tally-progress-head">
-            <div class="tally-count">
-              現在 <strong id="tally-current-num">0</strong> / <span id="tally-target-num">8</span>人
-            </div>
-            <span id="tally-status-note" class="tally-status-note">あと 8人 で自動選定できます</span>
-          </div>
-          <div class="tally-bar-outer" aria-hidden="true">
-            <div id="tally-bar-inner" class="tally-bar-inner"></div>
-          </div>
-
-          <div id="votes-list" class="votes-list"></div>
 
           <div class="tally-cta-row">
-            <button type="button" id="btn-group-decide" class="btn btn-primary" disabled>
-              <span id="btn-group-decide-label">あと 8人 集まると居酒屋を選定できます</span>
+            <button type="button" id="btn-create-live-room" class="btn btn-primary">
+              <span>オンライン集計ルームを作成する</span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M5 12h14" />
+                <path d="m12 5 7 7-7 7" />
+              </svg>
             </button>
-            <button type="button" id="btn-start-relay" class="btn btn-vermilion">
-              <span id="btn-start-relay-label">この端末で順番に入力する（1人目〜）</span>
+            <button type="button" id="btn-reopen-last-room" class="btn btn-secondary" hidden>
+              <span id="btn-reopen-last-room-label">さきほど作ったルームを開く</span>
             </button>
           </div>
+          <p class="room-expiry-note">※ アカウント登録不要の簡易リアルタイム同期を使用します（ルームの保持目安：約12時間）。</p>
+        </article>
 
-          <div class="group-clear-row">
-            <button type="button" id="btn-group-clear" class="text-danger-btn" hidden>集めた回答をすべてリセット</button>
+        <!-- Optional: Single-device relay without internet room -->
+        <details class="offline-details">
+          <summary>1台のスマホで順番に入力する（オフライン回し打ち）</summary>
+          <article class="group-card" style="margin-top: 8px;">
+            <div class="tally-progress-head">
+              <div class="tally-count">
+                端末内 <strong id="tally-current-num">0</strong> / <span id="tally-target-num">8</span>人
+              </div>
+              <span id="tally-status-note" class="tally-status-note">あと 8人</span>
+            </div>
+            <div class="tally-bar-outer" aria-hidden="true">
+              <div id="tally-bar-inner" class="tally-bar-inner"></div>
+            </div>
+            <div id="votes-list" class="votes-list"></div>
+            <div class="tally-cta-row">
+              <button type="button" id="btn-start-relay" class="btn btn-vermilion">
+                <span id="btn-start-relay-label">この端末で順番に入力する（1人目〜）</span>
+              </button>
+              <button type="button" id="btn-group-decide" class="btn btn-secondary" disabled>
+                <span id="btn-group-decide-label">回答がたまると選定できます</span>
+              </button>
+            </div>
+            <div class="group-clear-row">
+              <button type="button" id="btn-group-clear" class="text-danger-btn" hidden>端末内の回答をリセット</button>
+            </div>
+          </article>
+        </details>
+      </section>
+
+      <!-- Online Live Room View (Shared by Organizer & All Members via 1 URL) -->
+      <section id="view-room" class="view" aria-labelledby="room-title">
+        <article class="group-card">
+          <div class="room-top-meta">
+            <span id="room-live-badge" class="live-badge is-connecting">
+              <span class="live-dot" aria-hidden="true"></span>
+              <span id="room-live-badge-text">接続中…</span>
+            </span>
+            <button type="button" id="btn-room-refresh" class="room-refresh-btn">↻ 最新状態に更新</button>
+          </div>
+
+          <h2 id="room-title" class="group-card-title">呑み決めルーム</h2>
+          <p id="room-subtitle" class="group-card-desc"></p>
+
+          <div class="tally-progress-head">
+            <div class="tally-count">
+              現在 <strong id="room-current-num">0</strong> / <span id="room-target-num">8</span>人 回答済み
+            </div>
+            <span id="room-status-note" class="tally-status-note">あと 8人 で自動選定されます</span>
+          </div>
+          <div class="tally-bar-outer" aria-hidden="true">
+            <div id="room-bar-inner" class="tally-bar-inner"></div>
+          </div>
+
+          <div id="room-members-chips" class="member-chips-wrap" aria-label="回答済みメンバー"></div>
+
+          <div class="tally-cta-row">
+            <button type="button" id="btn-room-show-result" class="btn btn-primary" hidden>
+              <span id="btn-room-show-result-label">決定した居酒屋を見る</span>
+            </button>
           </div>
         </article>
 
-        <!-- Method A: Collect via LINE Invite & Paste -->
+        <!-- Your Vote Card -->
         <article class="group-card">
-          <h3 class="group-card-title">LINEでみんなの回答を集める</h3>
+          <h3 class="group-card-title" id="room-vote-card-title">あなたの希望を4択で回答する</h3>
+
+          <div id="room-not-voted-panel">
+            <p class="group-card-desc">
+              名前を入れて4択を選ぶだけで、そのままサイト内で自動集計されます（コードの返信は不要です）。
+            </p>
+            <div class="field-group" style="margin-bottom: 14px;">
+              <label for="room-my-name" class="field-label">お名前・ニックネーム（任意）</label>
+              <input
+                id="room-my-name"
+                class="text-input"
+                type="text"
+                placeholder="例：たなか、ゆうき（空欄でもOK）"
+                autocomplete="off"
+              />
+            </div>
+            <button type="button" id="btn-room-vote-start" class="btn btn-primary" style="width: 100%;">
+              <span>4択の回答をはじめる</span>
+            </button>
+          </div>
+
+          <div id="room-already-voted-panel" hidden>
+            <div id="room-voted-summary" class="voted-box"></div>
+            <div class="invite-actions">
+              <button type="button" id="btn-room-revote" class="btn btn-secondary btn-share">
+                <span>自分の回答を変更</span>
+              </button>
+              <button type="button" id="btn-room-proxy-vote" class="btn btn-secondary btn-share">
+                <span>別の人の分を追加</span>
+              </button>
+            </div>
+          </div>
+        </article>
+
+        <!-- Share Room Link Card -->
+        <article class="group-card">
+          <h3 class="group-card-title">このリンクをメンバーに共有</h3>
           <p class="group-card-desc">
-            ① 招待リンクをLINEグループに送る → ② メンバーから届いた回答コードを下の欄にまとめて貼り付けるだけで取り込めます（雑談や時刻が混ざっていても自動抽出します）。
+            このURLをLINEグループに貼るだけ！全員が自分のスマホから回答でき、目標人数に達すると自動で居酒屋が決まります。
           </p>
 
           <div class="share-url-preview">
-            <span id="group-invite-url-text" class="share-url-text"></span>
-            <button type="button" id="btn-copy-invite-url" class="btn-mini-copy">招待URLコピー</button>
+            <span id="room-share-url-text" class="share-url-text"></span>
+            <button type="button" id="btn-copy-room-url" class="btn-mini-copy">URLコピー</button>
           </div>
 
-          <div class="invite-actions" style="margin-bottom: 16px;">
+          <div class="invite-actions">
             <a
-              id="btn-line-invite"
+              id="btn-room-line-share"
               class="btn btn-share btn-line"
               href="#"
               target="_blank"
               rel="noopener noreferrer"
             >
-              <span>LINEで招待を送る</span>
+              <span>LINEで送る</span>
             </a>
-            <button type="button" id="btn-copy-invite-msg" class="btn btn-secondary btn-share">
+            <button type="button" id="btn-copy-room-msg" class="btn btn-secondary btn-share">
               <span>案内文ごとコピー</span>
             </button>
           </div>
-
-          <label for="group-paste-input" class="field-label" style="display: block; margin-bottom: 6px;">
-            届いた回答コードをまとめて貼り付け（何人分でも一括OK）
-          </label>
-          <textarea
-            id="group-paste-input"
-            class="paste-textarea"
-            placeholder="例：&#10;[呑み決め] 田中 | NM:1112&#10;[呑み決め] 佐藤 | NM:1222&#10;LINEトークをそのままコピペしてもOKです"
-          ></textarea>
-          <button type="button" id="btn-import-votes" class="btn btn-secondary" style="width: 100%;">
-            <span>貼り付けた回答を取り込む</span>
-          </button>
-        </article>
-      </section>
-
-      <!-- Member Invite Intro View (Opened via ?mode=vote) -->
-      <section id="view-vote-intro" class="view" aria-labelledby="vote-intro-title">
-        <article class="group-card">
-          <span class="result-kicker" style="display: block; margin-bottom: 8px;">グループ呑み決め・メンバー回答</span>
-          <h2 id="vote-intro-title" class="group-card-title">今夜の居酒屋、あなたの希望を4択でどうぞ！</h2>
-          <p id="vote-intro-desc" class="group-card-desc">
-            4つの質問に答えると、幹事へ送る短い回答コードが発行されます。
-          </p>
-
-          <div class="field-group" style="margin-bottom: 18px;">
-            <label for="vote-member-name" class="field-label">お名前・ニックネーム（任意）</label>
-            <input
-              id="vote-member-name"
-              class="text-input"
-              type="text"
-              placeholder="例：たなか、ゆうき（空欄でもOK）"
-              autocomplete="off"
-            />
-          </div>
-
-          <button type="button" id="btn-vote-begin" class="btn btn-primary" style="width: 100%;">
-            <span>4択の回答をはじめる</span>
-          </button>
-        </article>
-      </section>
-
-      <!-- Member Vote Done View (Code Output to Send Back via LINE) -->
-      <section id="view-vote-done" class="view" aria-labelledby="vote-done-title">
-        <article class="group-card">
-          <span class="result-kicker" style="display: block; margin-bottom: 8px;">回答完了！</span>
-          <h2 id="vote-done-title" class="group-card-title">この回答コードをLINEグループに送ってください</h2>
-          <p class="group-card-desc">
-            幹事が全員分のコードをまとめて貼り付けると、みんなの希望に一番合う居酒屋が自動選定されます。
-          </p>
-
-          <div id="vote-done-code-box" class="code-highlight-box"></div>
-
-          <div class="tally-cta-row" style="margin-bottom: 14px;">
-            <button type="button" id="btn-copy-vote-code" class="btn btn-primary">
-              <span>回答コードをコピー（LINEに貼る）</span>
-            </button>
-            <a
-              id="btn-line-vote-reply"
-              class="btn btn-line"
-              href="#"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <span>LINEでそのまま送る</span>
-            </a>
-          </div>
-
-          <p id="vote-done-personal-note" class="group-card-desc" style="margin-bottom: 12px;"></p>
-
-          <div class="result-footer-actions">
-            <button type="button" id="btn-vote-redo" class="btn btn-secondary">回答を選び直す</button>
-            <button type="button" id="btn-vote-go-home" class="btn btn-secondary">トップ画面へ</button>
-          </div>
+          <p class="room-expiry-note">※ このルームのデータ保持目安は約12時間です（当日の飲み会調整向け）。</p>
         </article>
       </section>
 
@@ -372,7 +385,7 @@
               <span id="btn-relay-next-label">2人目の4択をはじめる</span>
             </button>
             <button type="button" id="btn-relay-back-board" class="btn btn-secondary">
-              <span>集計ボードに戻る</span>
+              <span>グループ画面に戻る</span>
             </button>
           </div>
         </article>

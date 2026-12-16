@@ -1,45 +1,58 @@
 import { POPULAR_AREAS, QUESTIONS, IZAKAYA_STYLES } from "./data.js";
 import {
   encodeAnswers,
-  formatMemberShareMessage,
-  parsePastedVotes,
   computeGroupRankedResults,
   computeVoteBreakdown,
   loadGroupSession,
   saveGroupSession,
   clearGroupSession,
 } from "./group.js";
+import {
+  generateRoomId,
+  sanitizeRoomId,
+  getOrCreateVoterId,
+  generateProxyVoterId,
+  publishRoomVote,
+  createRoomSubscriber,
+} from "./room.js";
 
 const GROUP_COUNT_PRESETS = [4, 6, 8, 10];
+const LAST_ROOM_STORAGE_KEY = "nomigime_last_room_v1";
 
 /**
  * Application State
  */
 const state = {
-  view: "start", // "start" | "quiz" | "group" | "vote-intro" | "vote-done" | "relay-pass" | "deciding" | "result"
+  view: "start", // "start" | "quiz" | "group" | "room" | "relay-pass" | "deciding" | "result"
   area: "",
   stepIndex: 0,
-  answers: {}, // { scene, food, drink, budget }
-  rankedResults: [], // [{ style, score, percent }]
+  answers: {},
+  rankedResults: [],
   activeRankIndex: 0,
-  resultMode: "solo", // "solo" | "random" | "shared" | "group"
-  quizPurpose: "solo", // "solo" | "member-vote" | "relay"
+  resultMode: "solo", // "solo" | "random" | "shared" | "group-offline" | "room"
+  quizPurpose: "solo", // "solo" | "relay" | "room-vote" | "room-proxy"
   decidingTimer: null,
 
-  // Group session state (persisted to localStorage for host)
+  // Offline / Group creator settings
   group: {
     targetCount: 8,
     eventTitle: "",
-    votes: [], // [{ id, name, code, answers }]
+    votes: [],
     relayCurrentName: "",
   },
 
-  // Member invite vote state (?mode=vote)
-  memberVote: {
-    eventTitle: "",
+  // Online Live Room state
+  room: {
+    id: "",
     targetCount: 8,
-    memberName: "",
-    shareMessage: "",
+    eventTitle: "",
+    votes: [],
+    myVoterId: "",
+    pendingVoterId: "",
+    pendingName: "",
+    subscriber: null,
+    autoTriggered: false,
+    connectionStatus: "connecting",
   },
 };
 
@@ -51,8 +64,7 @@ const els = {
     start: document.getElementById("view-start"),
     quiz: document.getElementById("view-quiz"),
     group: document.getElementById("view-group"),
-    "vote-intro": document.getElementById("view-vote-intro"),
-    "vote-done": document.getElementById("view-vote-done"),
+    room: document.getElementById("view-room"),
     "relay-pass": document.getElementById("view-relay-pass"),
     deciding: document.getElementById("view-deciding"),
     result: document.getElementById("view-result"),
@@ -83,13 +95,16 @@ const els = {
   choicesGrid: document.getElementById("choices-grid"),
   answerTrail: document.getElementById("answer-trail"),
 
-  // Group board view
+  // Group creator view
   btnTargetMinus: document.getElementById("btn-target-minus"),
   btnTargetPlus: document.getElementById("btn-target-plus"),
   groupTargetVal: document.getElementById("group-target-val"),
   groupCountPresets: document.getElementById("group-count-presets"),
   groupEventInput: document.getElementById("group-event-input"),
   groupAreaInput: document.getElementById("group-area-input"),
+  btnCreateLiveRoom: document.getElementById("btn-create-live-room"),
+  btnReopenLastRoom: document.getElementById("btn-reopen-last-room"),
+  btnReopenLastRoomLabel: document.getElementById("btn-reopen-last-room-label"),
   tallyCurrentNum: document.getElementById("tally-current-num"),
   tallyTargetNum: document.getElementById("tally-target-num"),
   tallyStatusNote: document.getElementById("tally-status-note"),
@@ -100,24 +115,32 @@ const els = {
   btnStartRelay: document.getElementById("btn-start-relay"),
   btnStartRelayLabel: document.getElementById("btn-start-relay-label"),
   btnGroupClear: document.getElementById("btn-group-clear"),
-  groupInviteUrlText: document.getElementById("group-invite-url-text"),
-  btnCopyInviteUrl: document.getElementById("btn-copy-invite-url"),
-  btnLineInvite: document.getElementById("btn-line-invite"),
-  btnCopyInviteMsg: document.getElementById("btn-copy-invite-msg"),
-  groupPasteInput: document.getElementById("group-paste-input"),
-  btnImportVotes: document.getElementById("btn-import-votes"),
 
-  // Member invite views
-  voteIntroTitle: document.getElementById("vote-intro-title"),
-  voteIntroDesc: document.getElementById("vote-intro-desc"),
-  voteMemberName: document.getElementById("vote-member-name"),
-  btnVoteBegin: document.getElementById("btn-vote-begin"),
-  voteDoneCodeBox: document.getElementById("vote-done-code-box"),
-  btnCopyVoteCode: document.getElementById("btn-copy-vote-code"),
-  btnLineVoteReply: document.getElementById("btn-line-vote-reply"),
-  voteDonePersonalNote: document.getElementById("vote-done-personal-note"),
-  btnVoteRedo: document.getElementById("btn-vote-redo"),
-  btnVoteGoHome: document.getElementById("btn-vote-go-home"),
+  // Live room view
+  roomLiveBadge: document.getElementById("room-live-badge"),
+  roomLiveBadgeText: document.getElementById("room-live-badge-text"),
+  btnRoomRefresh: document.getElementById("btn-room-refresh"),
+  roomTitle: document.getElementById("room-title"),
+  roomSubtitle: document.getElementById("room-subtitle"),
+  roomCurrentNum: document.getElementById("room-current-num"),
+  roomTargetNum: document.getElementById("room-target-num"),
+  roomStatusNote: document.getElementById("room-status-note"),
+  roomBarInner: document.getElementById("room-bar-inner"),
+  roomMembersChips: document.getElementById("room-members-chips"),
+  btnRoomShowResult: document.getElementById("btn-room-show-result"),
+  btnRoomShowResultLabel: document.getElementById("btn-room-show-result-label"),
+  roomVoteCardTitle: document.getElementById("room-vote-card-title"),
+  roomNotVotedPanel: document.getElementById("room-not-voted-panel"),
+  roomMyName: document.getElementById("room-my-name"),
+  btnRoomVoteStart: document.getElementById("btn-room-vote-start"),
+  roomAlreadyVotedPanel: document.getElementById("room-already-voted-panel"),
+  roomVotedSummary: document.getElementById("room-voted-summary"),
+  btnRoomRevote: document.getElementById("btn-room-revote"),
+  btnRoomProxyVote: document.getElementById("btn-room-proxy-vote"),
+  roomShareUrlText: document.getElementById("room-share-url-text"),
+  btnCopyRoomUrl: document.getElementById("btn-copy-room-url"),
+  btnRoomLineShare: document.getElementById("btn-room-line-share"),
+  btnCopyRoomMsg: document.getElementById("btn-copy-room-msg"),
 
   // Relay pass view
   relayPassKicker: document.getElementById("relay-pass-kicker"),
@@ -175,6 +198,30 @@ function getBaseUrl() {
   return url.toString();
 }
 
+function getLocalRelayParam() {
+  const isLocal =
+    window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost";
+  if (!isLocal) return "";
+  return new URLSearchParams(window.location.search).get("relay") || "";
+}
+
+function buildRoomShareUrl() {
+  const url = new URL(getBaseUrl());
+  url.searchParams.set("room", state.room.id);
+  url.searchParams.set("n", String(state.room.targetCount));
+  if (state.area) {
+    url.searchParams.set("area", state.area);
+  }
+  if (state.room.eventTitle) {
+    url.searchParams.set("title", state.room.eventTitle);
+  }
+  const relay = getLocalRelayParam();
+  if (relay) {
+    url.searchParams.set("relay", relay);
+  }
+  return url.toString();
+}
+
 function buildResultShareUrl(styleId) {
   const url = new URL(getBaseUrl());
   if (styleId) {
@@ -183,58 +230,57 @@ function buildResultShareUrl(styleId) {
   if (state.area) {
     url.searchParams.set("area", state.area);
   }
-  if (state.resultMode === "group" && state.group.votes.length > 0) {
-    url.searchParams.set("n", String(state.group.votes.length));
-    if (state.group.eventTitle) {
-      url.searchParams.set("title", state.group.eventTitle);
-    }
+  const activeVotes = getActiveGroupVotes();
+  if ((state.resultMode === "room" || state.resultMode === "group-offline") && activeVotes.length > 0) {
+    url.searchParams.set("n", String(activeVotes.length));
+    const title = state.resultMode === "room" ? state.room.eventTitle : state.group.eventTitle;
+    if (title) url.searchParams.set("title", title);
   }
   return url.toString();
 }
 
-function buildGroupInviteUrl() {
-  const url = new URL(getBaseUrl());
-  url.searchParams.set("mode", "vote");
-  url.searchParams.set("n", String(state.group.targetCount));
-  if (state.area) {
-    url.searchParams.set("area", state.area);
-  }
-  if (state.group.eventTitle) {
-    url.searchParams.set("title", state.group.eventTitle);
-  }
-  return url.toString();
-}
-
-function syncBrowserUrl(styleId = null) {
+function syncBrowserUrlTo(nextUrl) {
   try {
-    const nextUrl = styleId ? buildResultShareUrl(styleId) : getBaseUrl();
     window.history.replaceState(null, "", nextUrl);
   } catch {
     // Ignore history API errors
   }
 }
 
+function getActiveGroupVotes() {
+  return state.resultMode === "room" ? state.room.votes : state.group.votes;
+}
+
 /**
- * Persist Group Session
+ * Storage Helpers
  */
-function persistGroup() {
+function saveLastRoom(roomMeta) {
+  try {
+    window.localStorage.setItem(LAST_ROOM_STORAGE_KEY, JSON.stringify(roomMeta));
+  } catch {
+    // ignore
+  }
+}
+
+function loadLastRoom() {
+  try {
+    const raw = window.localStorage.getItem(LAST_ROOM_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !parsed.id) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function persistOfflineGroup() {
   saveGroupSession({
     targetCount: state.group.targetCount,
     eventTitle: state.group.eventTitle,
     area: state.area,
     votes: state.group.votes,
   });
-  updateStartGroupBadge();
-}
-
-function updateStartGroupBadge() {
-  const count = state.group.votes.length;
-  const target = state.group.targetCount;
-  if (count > 0) {
-    els.btnOpenGroupLabel.textContent = `みんなで集計（現在 ${count}/${target}人）`;
-  } else {
-    els.btnOpenGroupLabel.textContent = `みんなで集計（${target}人など）`;
-  }
 }
 
 /**
@@ -247,8 +293,11 @@ function setView(viewName) {
   });
   els.headerResetBtn.hidden = viewName === "start";
   if (viewName === "start") {
-    syncBrowserUrl(null);
-    updateStartGroupBadge();
+    closeRoomSubscription();
+    const relay = getLocalRelayParam();
+    const base = new URL(getBaseUrl());
+    if (relay) base.searchParams.set("relay", relay);
+    syncBrowserUrlTo(base.toString());
   }
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
@@ -258,23 +307,16 @@ function setView(viewName) {
  */
 function setArea(newArea) {
   state.area = newArea.trim();
-  if (els.startAreaInput.value !== newArea) {
-    els.startAreaInput.value = newArea;
-  }
-  if (els.resultAreaInput.value !== newArea) {
-    els.resultAreaInput.value = newArea;
-  }
-  if (els.groupAreaInput.value !== newArea) {
-    els.groupAreaInput.value = newArea;
-  }
+  if (els.startAreaInput.value !== newArea) els.startAreaInput.value = newArea;
+  if (els.resultAreaInput.value !== newArea) els.resultAreaInput.value = newArea;
+  if (els.groupAreaInput.value !== newArea) els.groupAreaInput.value = newArea;
   els.startAreaClear.hidden = state.area.length === 0;
   renderAreaChips();
   if (state.view === "result") {
     updateSearchAndShareLinks();
   }
   if (state.view === "group") {
-    updateGroupInviteLinks();
-    persistGroup();
+    persistOfflineGroup();
   }
 }
 
@@ -293,7 +335,7 @@ function renderAreaChips() {
 }
 
 /**
- * Quiz Flow (Shared by Solo, Member Vote, and Relay modes)
+ * Quiz Flow (Solo / Offline Relay / Online Room Vote)
  */
 function startQuiz(purpose = "solo") {
   clearDecidingTimer();
@@ -302,7 +344,6 @@ function startQuiz(purpose = "solo") {
   state.answers = {};
   if (purpose === "solo") {
     state.resultMode = "solo";
-    syncBrowserUrl(null);
   }
   updateQuizModeBanner();
   setView("quiz");
@@ -310,18 +351,20 @@ function startQuiz(purpose = "solo") {
 }
 
 function updateQuizModeBanner() {
-  if (state.quizPurpose === "relay") {
+  if (state.quizPurpose === "room-vote" || state.quizPurpose === "room-proxy") {
+    const label =
+      state.quizPurpose === "room-proxy"
+        ? `代理入力（${state.room.pendingName || "メンバー"}）`
+        : `${state.room.pendingName || "あなた"} の回答`;
+    els.quizModeBanner.hidden = false;
+    els.quizModeBannerText.textContent = `🟢 ルーム回答：${label}`;
+    els.quizModeBannerSub.textContent = `目標 ${state.room.targetCount}人`;
+  } else if (state.quizPurpose === "relay") {
     const currentNum = state.group.votes.length + 1;
     const displayName = state.group.relayCurrentName || `${currentNum}人目`;
     els.quizModeBanner.hidden = false;
     els.quizModeBannerText.textContent = `👥 回し打ち入力：${displayName} の番`;
     els.quizModeBannerSub.textContent = `${currentNum} / ${state.group.targetCount}人`;
-  } else if (state.quizPurpose === "member-vote") {
-    const name = state.memberVote.memberName || "メンバー";
-    const title = state.memberVote.eventTitle ? `「${state.memberVote.eventTitle}」` : "グループ呑み決め";
-    els.quizModeBanner.hidden = false;
-    els.quizModeBannerText.textContent = `🗳️ ${title}（${name}）`;
-    els.quizModeBannerSub.textContent = "回答後にコード発行";
   } else {
     els.quizModeBanner.hidden = true;
   }
@@ -395,9 +438,9 @@ function handleChoiceSelect(questionId, choiceId, cardEl) {
   }, 150);
 }
 
-function finishQuizByPurpose() {
-  if (state.quizPurpose === "member-vote") {
-    showMemberVoteDone();
+async function finishQuizByPurpose() {
+  if (state.quizPurpose === "room-vote" || state.quizPurpose === "room-proxy") {
+    await submitRoomVoteFromQuiz();
     return;
   }
 
@@ -412,10 +455,10 @@ function finishQuizByPurpose() {
       answers: { ...state.answers },
     });
     state.group.relayCurrentName = "";
-    persistGroup();
+    persistOfflineGroup();
 
     if (state.group.votes.length >= state.group.targetCount) {
-      triggerGroupDecision();
+      triggerOfflineGroupDecision();
     } else {
       showRelayPassScreen(name);
     }
@@ -432,25 +475,375 @@ function handleQuizBack() {
   if (state.stepIndex > 0) {
     state.stepIndex -= 1;
     renderQuestion();
+  } else if (state.quizPurpose === "room-vote" || state.quizPurpose === "room-proxy") {
+    setView("room");
   } else if (state.quizPurpose === "relay") {
-    openGroupBoard();
-  } else if (state.quizPurpose === "member-vote") {
-    setView("vote-intro");
+    openGroupCreator();
   } else {
     setView("start");
   }
 }
 
 /**
- * Solo Scoring Engine
+ * Online Live Room Logic (Site-Contained Real-Time Aggregation)
+ */
+function closeRoomSubscription() {
+  if (state.room.subscriber) {
+    state.room.subscriber.close();
+    state.room.subscriber = null;
+  }
+}
+
+function createAndEnterLiveRoom() {
+  const roomId = generateRoomId();
+  enterLiveRoom({
+    id: roomId,
+    targetCount: state.group.targetCount,
+    eventTitle: state.group.eventTitle,
+    area: state.area,
+  });
+  showToast("オンライン集計ルームを作成しました！URLをLINEに共有してください");
+}
+
+function enterLiveRoom({ id, targetCount, eventTitle, area }) {
+  closeRoomSubscription();
+  clearDecidingTimer();
+
+  const cleanId = sanitizeRoomId(id) || generateRoomId();
+  const cleanTarget = Math.max(2, Math.min(20, Number(targetCount) || 8));
+  const cleanTitle = String(eventTitle || "").trim();
+  const cleanArea = String(area || "").trim();
+
+  if (cleanArea) {
+    setArea(cleanArea);
+  }
+
+  state.room.id = cleanId;
+  state.room.targetCount = cleanTarget;
+  state.room.eventTitle = cleanTitle;
+  state.room.votes = [];
+  state.room.myVoterId = getOrCreateVoterId(cleanId);
+  state.room.autoTriggered = false;
+  state.room.connectionStatus = "connecting";
+
+  saveLastRoom({
+    id: cleanId,
+    targetCount: cleanTarget,
+    eventTitle: cleanTitle,
+    area: state.area,
+    savedAt: Date.now(),
+  });
+
+  syncBrowserUrlTo(buildRoomShareUrl());
+  renderLiveRoom();
+  setView("room");
+
+  state.room.subscriber = createRoomSubscriber(cleanId, {
+    onVotesChange: handleRoomVotesUpdated,
+    onStatusChange: (status) => {
+      state.room.connectionStatus = status;
+      updateRoomConnectionBadge();
+    },
+  });
+}
+
+function handleRoomVotesUpdated(votes) {
+  const prevCount = state.room.votes.length;
+  state.room.votes = votes;
+
+  if (state.view === "room") {
+    renderLiveRoom();
+  } else if (state.view === "result" && state.resultMode === "room") {
+    // Keep breakdown live-updated if extra votes arrive while viewing result
+    state.rankedResults = computeGroupRankedResults(votes);
+    renderResult();
+  }
+
+  // Automatically select izakaya as soon as targetCount votes are collected!
+  if (
+    votes.length >= state.room.targetCount &&
+    !state.room.autoTriggered &&
+    state.view === "room"
+  ) {
+    state.room.autoTriggered = true;
+    if (prevCount < state.room.targetCount) {
+      showToast(`🎉 ${votes.length}人全員の回答が揃いました！居酒屋を選定します`);
+    }
+    window.setTimeout(() => {
+      if (state.view === "room") {
+        triggerLiveRoomDecision();
+      }
+    }, 550);
+  }
+}
+
+async function submitRoomVoteFromQuiz() {
+  const voterId = state.room.pendingVoterId || state.room.myVoterId;
+  const fallbackNum = state.room.votes.length + 1;
+  const name = state.room.pendingName.trim() || `メンバー${fallbackNum}`;
+  const code = encodeAnswers(state.answers);
+
+  try {
+    const payload = await publishRoomVote(state.room.id, { voterId, name, code });
+    if (state.room.subscriber) {
+      state.room.subscriber.addOptimisticVote({
+        voterId,
+        name,
+        code,
+        answers: { ...state.answers },
+        ts: payload.ts,
+      });
+    }
+    setView("room");
+    renderLiveRoom();
+    showToast(`✅ ${name} の回答を登録しました！`);
+
+    if (state.room.votes.length >= state.room.targetCount && !state.room.autoTriggered) {
+      state.room.autoTriggered = true;
+      window.setTimeout(() => {
+        if (state.view === "room") {
+          triggerLiveRoomDecision();
+        }
+      }, 500);
+    }
+  } catch {
+    setView("room");
+    renderLiveRoom();
+    showToast("送信に失敗しました。通信状況を確認してもう一度お試しください");
+  }
+}
+
+function triggerLiveRoomDecision() {
+  if (state.room.votes.length === 0) {
+    showToast("まだ回答がありません");
+    return;
+  }
+  state.resultMode = "room";
+  state.rankedResults = computeGroupRankedResults(state.room.votes);
+  state.activeRankIndex = 0;
+  runDecidingAnimation("room");
+}
+
+function updateRoomConnectionBadge() {
+  const status = state.room.connectionStatus;
+  if (status === "live") {
+    els.roomLiveBadge.classList.remove("is-connecting");
+    els.roomLiveBadgeText.textContent = "リアルタイム同期中";
+  } else if (status === "reconnecting") {
+    els.roomLiveBadge.classList.add("is-connecting");
+    els.roomLiveBadgeText.textContent = "再接続中…";
+  } else {
+    els.roomLiveBadge.classList.add("is-connecting");
+    els.roomLiveBadgeText.textContent = "接続中…";
+  }
+}
+
+function renderLiveRoom() {
+  const votes = state.room.votes;
+  const count = votes.length;
+  const target = state.room.targetCount;
+  const remaining = Math.max(0, target - count);
+  const pct = Math.min(100, Math.round((count / target) * 100));
+
+  updateRoomConnectionBadge();
+
+  els.roomTitle.textContent = state.room.eventTitle
+    ? `「${state.room.eventTitle}」の呑み決めルーム`
+    : "みんなの呑み決めルーム";
+
+  const areaInfo = state.area ? `エリア：${state.area}周辺 ／ ` : "";
+  els.roomSubtitle.textContent = `${areaInfo}${target}人分の選択結果がたまると、全員の希望をもとに居酒屋を自動選定します。`;
+
+  els.roomCurrentNum.textContent = String(count);
+  els.roomTargetNum.textContent = String(target);
+  els.roomBarInner.style.width = `${pct}%`;
+  els.roomBarInner.classList.toggle("is-ready", count >= target);
+
+  if (count >= target) {
+    els.roomStatusNote.textContent = `🎉 ${count}人揃いました！結果を見られます`;
+  } else {
+    els.roomStatusNote.textContent = `あと ${remaining}人 で自動選定されます`;
+  }
+
+  // Render member chips
+  els.roomMembersChips.innerHTML = "";
+  votes.forEach((v) => {
+    const isSelf = v.voterId === state.room.myVoterId;
+    const chip = document.createElement("span");
+    chip.className = "member-chip" + (isSelf ? " is-self" : "");
+    chip.textContent = isSelf ? `✅ ${v.name}（あなた）` : `✅ ${v.name}`;
+    els.roomMembersChips.appendChild(chip);
+  });
+  for (let i = count; i < target; i += 1) {
+    const waitChip = document.createElement("span");
+    waitChip.className = "member-chip member-chip-wait";
+    waitChip.textContent = `待機中 ${i + 1}`;
+    els.roomMembersChips.appendChild(waitChip);
+  }
+
+  // Show Result / Early Decide button
+  if (count >= target) {
+    els.btnRoomShowResult.hidden = false;
+    els.btnRoomShowResult.className = "btn btn-primary";
+    els.btnRoomShowResultLabel.textContent = `🎉 ${count}人全員の結果から居酒屋を見る！`;
+  } else if (count >= 2) {
+    els.btnRoomShowResult.hidden = false;
+    els.btnRoomShowResult.className = "btn btn-secondary";
+    els.btnRoomShowResultLabel.textContent = `今の ${count}人 で先に居酒屋を選定する`;
+  } else {
+    els.btnRoomShowResult.hidden = true;
+  }
+
+  // Check if current browser already voted
+  const myVote = votes.find((v) => v.voterId === state.room.myVoterId);
+  if (myVote) {
+    els.roomVoteCardTitle.textContent = "あなたの回答状況";
+    els.roomNotVotedPanel.hidden = true;
+    els.roomAlreadyVotedPanel.hidden = false;
+    const pickedTags = QUESTIONS.map((q) => {
+      const c = q.choices.find((ch) => ch.id === myVote.answers[q.id]);
+      return c ? `${c.emoji}${c.short}` : "";
+    })
+      .filter(Boolean)
+      .join(" / ");
+    els.roomVotedSummary.innerHTML = `<strong>✅ 回答済み（${escapeHtml(myVote.name)}）</strong><br />${escapeHtml(pickedTags)}`;
+  } else {
+    els.roomVoteCardTitle.textContent = "あなたの希望を4択で回答する";
+    els.roomNotVotedPanel.hidden = false;
+    els.roomAlreadyVotedPanel.hidden = true;
+  }
+
+  // Share links
+  const roomUrl = buildRoomShareUrl();
+  els.roomShareUrlText.textContent = roomUrl;
+  const titlePart = state.room.eventTitle ? `「${state.room.eventTitle}」` : "今夜の飲み会";
+  const areaPart = state.area ? `（${state.area}周辺）` : "";
+  const inviteMsg = `${titlePart}${areaPart}の居酒屋をみんなで決めよう！🍻\n下のリンクを開いて4択を選ぶだけで自動集計されます（目標${target}人・返信不要）`;
+  els.btnRoomLineShare.href = `https://social-plugins.line.me/lineit/share?url=${encodeURIComponent(roomUrl)}&text=${encodeURIComponent(inviteMsg)}`;
+}
+
+/**
+ * Group Room Creator & Offline Relay Board
+ */
+function openGroupCreator() {
+  clearDecidingTimer();
+  closeRoomSubscription();
+  els.groupEventInput.value = state.group.eventTitle;
+  els.groupAreaInput.value = state.area;
+  renderGroupCreator();
+  setView("group");
+}
+
+function setGroupTargetCount(newCount) {
+  const clamped = Math.max(2, Math.min(20, Number(newCount) || 8));
+  state.group.targetCount = clamped;
+  persistOfflineGroup();
+  renderGroupCreator();
+}
+
+function renderGroupCreator() {
+  const count = state.group.votes.length;
+  const target = state.group.targetCount;
+  const remaining = Math.max(0, target - count);
+  const pct = Math.min(100, Math.round((count / target) * 100));
+
+  els.groupTargetVal.textContent = `${target}人`;
+  els.groupCountPresets.innerHTML = "";
+  GROUP_COUNT_PRESETS.forEach((num) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "area-chip" + (target === num ? " is-selected" : "");
+    btn.textContent = `${num}人`;
+    btn.addEventListener("click", () => setGroupTargetCount(num));
+    els.groupCountPresets.appendChild(btn);
+  });
+
+  // Reopen last room button if one was created in the last 12 hours
+  const lastRoom = loadLastRoom();
+  const isFresh = lastRoom && Date.now() - (lastRoom.savedAt || 0) < 12 * 60 * 60 * 1000;
+  els.btnReopenLastRoom.hidden = !isFresh;
+  if (isFresh) {
+    const labelName = lastRoom.eventTitle ? `「${lastRoom.eventTitle}」` : `${lastRoom.targetCount}人用ルーム`;
+    els.btnReopenLastRoomLabel.textContent = `さきほどのルームを開く（${labelName}）`;
+  }
+
+  // Offline relay status inside <details>
+  els.tallyCurrentNum.textContent = String(count);
+  els.tallyTargetNum.textContent = String(target);
+  els.tallyStatusNote.textContent =
+    count >= target ? `🎉 ${count}人揃いました` : `あと ${remaining}人`;
+  els.tallyBarInner.style.width = `${pct}%`;
+  els.tallyBarInner.classList.toggle("is-ready", count >= target);
+
+  els.votesList.innerHTML = "";
+  if (count === 0) {
+    const empty = document.createElement("div");
+    empty.className = "votes-empty";
+    empty.textContent = "まだ端末内の回答はありません。";
+    els.votesList.appendChild(empty);
+  } else {
+    state.group.votes.forEach((vote, idx) => {
+      const tagsText = QUESTIONS.map((q) => {
+        const picked = q.choices.find((c) => c.id === vote.answers[q.id]);
+        return picked ? `${picked.emoji}${picked.short}` : "";
+      })
+        .filter(Boolean)
+        .join(" / ");
+      const row = document.createElement("div");
+      row.className = "vote-item";
+      row.innerHTML = `
+        <div class="vote-item-main">
+          <div class="vote-item-top">
+            <span class="vote-item-name">${idx + 1}. ${escapeHtml(vote.name)}</span>
+          </div>
+          <div class="vote-item-tags">${escapeHtml(tagsText)}</div>
+        </div>
+        <button type="button" class="vote-remove-btn" aria-label="削除">×</button>
+      `;
+      row.querySelector(".vote-remove-btn").addEventListener("click", () => {
+        state.group.votes = state.group.votes.filter((v) => v.id !== vote.id);
+        persistOfflineGroup();
+        renderGroupCreator();
+      });
+      els.votesList.appendChild(row);
+    });
+  }
+
+  els.btnGroupDecide.disabled = count === 0;
+  els.btnGroupDecideLabel.textContent =
+    count === 0 ? "回答がたまると選定できます" : `端末内の ${count}人 で居酒屋を選定する`;
+  els.btnStartRelayLabel.textContent = `この端末で順番に入力する（${count + 1}人目 / ${target}人）`;
+  els.btnGroupClear.hidden = count === 0;
+}
+
+function triggerOfflineGroupDecision() {
+  if (state.group.votes.length === 0) return;
+  state.resultMode = "group-offline";
+  state.rankedResults = computeGroupRankedResults(state.group.votes);
+  state.activeRankIndex = 0;
+  runDecidingAnimation("group-offline");
+}
+
+function showRelayPassScreen(justSavedName) {
+  const count = state.group.votes.length;
+  const target = state.group.targetCount;
+  const nextNum = count + 1;
+  const remain = Math.max(0, target - count);
+
+  els.relayPassKicker.textContent = `✅ ${justSavedName} の回答を記録しました（現在 ${count} / ${target}人）`;
+  els.relayPassTitle.textContent = `次は ${nextNum}人目 の番です`;
+  els.relayPassDesc.textContent = `あと ${remain}人 入力すると、${target}人全員の希望から自動で居酒屋を選定します。`;
+  els.relayNextName.value = "";
+  els.relayNextName.placeholder = `空欄なら「${nextNum}人目」として記録されます`;
+  els.btnRelayNextLabel.textContent = `${nextNum}人目の4択をはじめる`;
+  setView("relay-pass");
+}
+
+/**
+ * Solo Scoring & Random Mode
  */
 function computeSoloRankedResults(answersObj = state.answers) {
-  const weights = {
-    scene: 1.0,
-    food: 1.35,
-    drink: 1.05,
-    budget: 1.15,
-  };
+  const weights = { scene: 1.0, food: 1.35, drink: 1.05, budget: 1.15 };
   const maxTheoretical = 6 * (weights.scene + weights.food + weights.drink + weights.budget);
 
   const scored = IZAKAYA_STYLES.map((style, index) => {
@@ -460,7 +853,6 @@ function computeSoloRankedResults(answersObj = state.answers) {
       const raw = style.tags[axis]?.[answerVal] ?? 0;
       total += raw * weight;
     });
-
     const ratio = total / maxTheoretical;
     const percent = Math.min(99, Math.max(70, Math.round(62 + ratio * 42)));
     return { style, score: total, percent, index };
@@ -472,9 +864,6 @@ function computeSoloRankedResults(answersObj = state.answers) {
   return state.rankedResults;
 }
 
-/**
- * Random Mode
- */
 function startRandomPick() {
   clearDecidingTimer();
   state.resultMode = "random";
@@ -493,223 +882,6 @@ function startRandomPick() {
 }
 
 /**
- * Group Tally Board Logic
- */
-function openGroupBoard() {
-  clearDecidingTimer();
-  els.groupEventInput.value = state.group.eventTitle;
-  els.groupAreaInput.value = state.area;
-  renderGroupBoard();
-  setView("group");
-}
-
-function setGroupTargetCount(newCount) {
-  const clamped = Math.max(2, Math.min(20, Number(newCount) || 8));
-  state.group.targetCount = clamped;
-  persistGroup();
-  renderGroupBoard();
-}
-
-function renderGroupCountPresets() {
-  els.groupCountPresets.innerHTML = "";
-  GROUP_COUNT_PRESETS.forEach((num) => {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "area-chip" + (state.group.targetCount === num ? " is-selected" : "");
-    btn.textContent = `${num}人`;
-    btn.addEventListener("click", () => setGroupTargetCount(num));
-    els.groupCountPresets.appendChild(btn);
-  });
-}
-
-function updateGroupInviteLinks() {
-  const inviteUrl = buildGroupInviteUrl();
-  els.groupInviteUrlText.textContent = inviteUrl;
-  const titlePart = state.group.eventTitle ? `「${state.group.eventTitle}」` : "今夜の飲み会";
-  const areaPart = state.area ? `（${state.area}周辺）` : "";
-  const msg = `${titlePart}${areaPart}の居酒屋をみんなで決めよう！🍻\n4択に答えて出た回答コードをこのグループに返信してね（目標${state.group.targetCount}人）`;
-  els.btnLineInvite.href = `https://social-plugins.line.me/lineit/share?url=${encodeURIComponent(inviteUrl)}&text=${encodeURIComponent(msg)}`;
-}
-
-function renderGroupBoard() {
-  const count = state.group.votes.length;
-  const target = state.group.targetCount;
-  const remaining = Math.max(0, target - count);
-  const pct = Math.min(100, Math.round((count / target) * 100));
-
-  els.groupTargetVal.textContent = `${target}人`;
-  renderGroupCountPresets();
-  updateGroupInviteLinks();
-
-  els.tallyCurrentNum.textContent = String(count);
-  els.tallyTargetNum.textContent = String(target);
-  els.tallyBarInner.style.width = `${pct}%`;
-  els.tallyBarInner.classList.toggle("is-ready", count >= target);
-
-  if (count >= target) {
-    els.tallyStatusNote.textContent = `🎉 ${count}人揃いました！今すぐ選定できます`;
-  } else if (count === 0) {
-    els.tallyStatusNote.textContent = `あと ${remaining}人 で目標人数に到達します`;
-  } else {
-    els.tallyStatusNote.textContent = `あと ${remaining}人（今の${count}人でも選定OK）`;
-  }
-
-  // Render collected votes list
-  els.votesList.innerHTML = "";
-  if (count === 0) {
-    const empty = document.createElement("div");
-    empty.className = "votes-empty";
-    empty.textContent = "まだ回答がありません。LINEでコードを集めるか、「この端末で順番に入力する」から始めましょう。";
-    els.votesList.appendChild(empty);
-  } else {
-    state.group.votes.forEach((vote, idx) => {
-      const tagsText = QUESTIONS.map((q) => {
-        const picked = q.choices.find((c) => c.id === vote.answers[q.id]);
-        return picked ? `${picked.emoji}${picked.short}` : "";
-      })
-        .filter(Boolean)
-        .join(" / ");
-
-      const row = document.createElement("div");
-      row.className = "vote-item";
-      row.innerHTML = `
-        <div class="vote-item-main">
-          <div class="vote-item-top">
-            <span class="vote-item-name">${idx + 1}. ${escapeHtml(vote.name)}</span>
-            <span class="vote-item-code">${vote.code}</span>
-          </div>
-          <div class="vote-item-tags">${escapeHtml(tagsText)}</div>
-        </div>
-        <button type="button" class="vote-remove-btn" aria-label="${escapeHtml(vote.name)}の回答を削除">×</button>
-      `;
-      row.querySelector(".vote-remove-btn").addEventListener("click", () => {
-        state.group.votes = state.group.votes.filter((v) => v.id !== vote.id);
-        persistGroup();
-        renderGroupBoard();
-        showToast(`${vote.name} の回答を削除しました`);
-      });
-      els.votesList.appendChild(row);
-    });
-  }
-
-  // Decide button state
-  els.btnGroupDecide.disabled = count === 0;
-  if (count === 0) {
-    els.btnGroupDecideLabel.textContent = `あと ${target}人 集まると居酒屋を選定できます`;
-  } else if (count >= target) {
-    els.btnGroupDecideLabel.textContent = `🎉 ${count}人全員の結果から居酒屋を選定する！`;
-  } else {
-    els.btnGroupDecideLabel.textContent = `今の ${count}人 の結果で居酒屋を選定する（目標${target}人）`;
-  }
-
-  // Relay button label
-  const nextPerson = count + 1;
-  els.btnStartRelayLabel.textContent =
-    count >= target
-      ? `さらに追加で1人入力する（${nextPerson}人目）`
-      : `この端末で順番に入力する（${nextPerson}人目 / ${target}人）`;
-
-  els.btnGroupClear.hidden = count === 0;
-}
-
-function handleImportVotes() {
-  const raw = els.groupPasteInput.value;
-  const parsed = parsePastedVotes(raw, state.group.votes.length);
-  if (parsed.length === 0) {
-    showToast("回答コード（NM:1234形式）が見つかりませんでした");
-    return;
-  }
-
-  const prevCount = state.group.votes.length;
-  state.group.votes.push(...parsed);
-  els.groupPasteInput.value = "";
-  persistGroup();
-  renderGroupBoard();
-
-  const newCount = state.group.votes.length;
-  if (prevCount < state.group.targetCount && newCount >= state.group.targetCount) {
-    showToast(`🎉 ${parsed.length}人分を取り込み、${newCount}人揃いました！居酒屋を選定します`);
-    window.setTimeout(() => {
-      triggerGroupDecision();
-    }, 650);
-  } else {
-    showToast(`${parsed.length}人分の回答を取り込みました（合計 ${newCount}/${state.group.targetCount}人）`);
-  }
-}
-
-function triggerGroupDecision() {
-  if (state.group.votes.length === 0) {
-    showToast("先にメンバーの回答を集めてください");
-    return;
-  }
-  state.resultMode = "group";
-  state.rankedResults = computeGroupRankedResults(state.group.votes);
-  state.activeRankIndex = 0;
-  runDecidingAnimation("group");
-}
-
-/**
- * Relay Pass Screen (Single-Device Turn-by-Turn)
- */
-function showRelayPassScreen(justSavedName) {
-  const count = state.group.votes.length;
-  const target = state.group.targetCount;
-  const nextNum = count + 1;
-  const remain = Math.max(0, target - count);
-
-  els.relayPassKicker.textContent = `✅ ${justSavedName} の回答を記録しました（現在 ${count} / ${target}人）`;
-  els.relayPassTitle.textContent = `次は ${nextNum}人目 の番です`;
-  els.relayPassDesc.textContent = `あと ${remain}人 入力すると、${target}人全員の希望から自動で居酒屋を選定します。前の人の選択内容は見えないのでそのまま端末をお渡しください。`;
-  els.relayNextName.value = "";
-  els.relayNextName.placeholder = `空欄なら「${nextNum}人目」として記録されます`;
-  els.btnRelayNextLabel.textContent = `${nextNum}人目の4択をはじめる`;
-  setView("relay-pass");
-}
-
-/**
- * Member Invite Flow (?mode=vote)
- */
-function openMemberVoteIntro(params) {
-  const eventTitle = (params.get("title") || "").trim();
-  const targetCount = Math.max(2, Math.min(20, Number(params.get("n")) || 8));
-  const area = (params.get("area") || "").trim();
-
-  if (area) setArea(area);
-  state.memberVote.eventTitle = eventTitle;
-  state.memberVote.targetCount = targetCount;
-  state.memberVote.memberName = "";
-
-  const areaLabel = area ? `（${area}周辺）` : "";
-  els.voteIntroTitle.textContent = eventTitle
-    ? `「${eventTitle}」の居酒屋を決めよう！`
-    : "今夜の居酒屋、あなたの希望を4択でどうぞ！";
-  els.voteIntroDesc.textContent = `${targetCount}人分の希望を合算してベストな居酒屋を決めます${areaLabel}。4つの質問に答えると、LINEに貼るだけの短い回答コードが出ます。`;
-  els.voteMemberName.value = "";
-  setView("vote-intro");
-}
-
-function showMemberVoteDone() {
-  const name = state.memberVote.memberName.trim() || "メンバー";
-  const shareMessage = formatMemberShareMessage(
-    name,
-    state.answers,
-    state.memberVote.eventTitle
-  );
-  state.memberVote.shareMessage = shareMessage;
-
-  els.voteDoneCodeBox.textContent = shareMessage;
-  els.btnLineVoteReply.href = `https://social-plugins.line.me/lineit/share?text=${encodeURIComponent(shareMessage)}`;
-
-  // Reference: what this single person's answers matched
-  const personalTop = computeSoloRankedResults(state.answers)[0];
-  els.voteDonePersonalNote.textContent = personalTop
-    ? `※ちなみにあなた個人の好みは「${personalTop.style.emoji} ${personalTop.style.name}」でした！`
-    : "";
-
-  setView("vote-done");
-}
-
-/**
  * Deciding / Drumroll Interstitial
  */
 function clearDecidingTimer() {
@@ -723,8 +895,9 @@ function runDecidingAnimation(mode) {
   setView("deciding");
   if (mode === "random") {
     els.decidingTitle.textContent = "今夜の運命の一軒を抽選中…";
-  } else if (mode === "group") {
-    els.decidingTitle.textContent = `${state.group.votes.length}人全員の希望からベストを厳選中…`;
+  } else if (mode === "room" || mode === "group-offline") {
+    const count = getActiveGroupVotes().length;
+    els.decidingTitle.textContent = `${count}人全員の希望からベストを厳選中…`;
   } else {
     els.decidingTitle.textContent = "4つの答えから今夜のベストを厳選中…";
   }
@@ -753,10 +926,14 @@ function renderResult() {
   const current = state.rankedResults[state.activeRankIndex];
   if (!current) return;
   const { style, percent } = current;
+  const activeVotes = getActiveGroupVotes();
+  const isGroup =
+    (state.resultMode === "room" || state.resultMode === "group-offline") && activeVotes.length > 0;
 
-  if (state.resultMode === "group") {
-    const count = state.group.votes.length;
-    const titlePrefix = state.group.eventTitle ? `「${state.group.eventTitle}」` : "";
+  if (isGroup) {
+    const count = activeVotes.length;
+    const eventTitle = state.resultMode === "room" ? state.room.eventTitle : state.group.eventTitle;
+    const titlePrefix = eventTitle ? `「${eventTitle}」` : "";
     const rankLabels = [
       `${titlePrefix}${count}人の合算ベストマッチ`,
       `${count}人の次点候補（第2候補）`,
@@ -798,12 +975,12 @@ function renderResult() {
 
   els.resultAreaInput.value = state.area;
 
-  // Show/hide group breakdown & back-to-board button
-  const isGroup = state.resultMode === "group" && state.group.votes.length > 0;
   els.groupBreakdownCard.hidden = !isGroup;
   els.btnBackGroupBoard.hidden = !isGroup;
   if (isGroup) {
-    renderGroupBreakdown();
+    els.btnBackGroupBoard.textContent =
+      state.resultMode === "room" ? "集計ルームに戻る" : "グループ画面に戻る";
+    renderGroupBreakdown(activeVotes);
   }
 
   els.btnRetryQuiz.textContent =
@@ -817,8 +994,7 @@ function renderResult() {
   renderRunners();
 }
 
-function renderGroupBreakdown() {
-  const votes = state.group.votes;
+function renderGroupBreakdown(votes) {
   const breakdown = computeVoteBreakdown(votes);
   els.breakdownTitle.textContent = `👥 ${votes.length}人の希望内訳`;
   els.breakdownMembers.textContent = votes.map((v) => v.name).join("・");
@@ -863,13 +1039,17 @@ function updateSearchAndShareLinks() {
   els.btnOpenWeb.href = `https://www.google.com/search?q=${encodeURIComponent(webQuery)}`;
 
   const shareUrl = buildResultShareUrl(style.id);
-  syncBrowserUrl(style.id);
+  // Keep room URL intact if we are in an active live room, otherwise update URL bar to result link
+  if (state.resultMode !== "room") {
+    syncBrowserUrlTo(shareUrl);
+  }
   els.shareUrlText.textContent = shareUrl;
 
   const areaLabel = state.area ? `（${state.area}周辺）` : "";
+  const activeVotes = getActiveGroupVotes();
   const headerText =
-    state.resultMode === "group" && state.group.votes.length > 0
-      ? `${state.group.votes.length}人の呑み決め結果が決定！🏮${areaLabel}`
+    (state.resultMode === "room" || state.resultMode === "group-offline") && activeVotes.length > 0
+      ? `${activeVotes.length}人の呑み決め結果が決定！🏮${areaLabel}`
       : `今夜の呑み決め結果🏮${areaLabel}`;
   const snsText = `${headerText}\n${style.emoji} ${style.name}\n予算目安：${style.budget}`;
 
@@ -949,9 +1129,10 @@ function copyResultToClipboard() {
   const { style } = current;
   const shareUrl = buildResultShareUrl(style.id);
   const areaText = state.area ? `【エリア】${state.area}\n` : "";
+  const activeVotes = getActiveGroupVotes();
   const titleLine =
-    state.resultMode === "group" && state.group.votes.length > 0
-      ? `🍻 ${state.group.votes.length}人の呑み決め結果：${style.emoji} ${style.name}`
+    (state.resultMode === "room" || state.resultMode === "group-offline") && activeVotes.length > 0
+      ? `🍻 ${activeVotes.length}人の呑み決め結果：${style.emoji} ${style.name}`
       : `🏮 呑み決め結果：${style.emoji} ${style.name}`;
 
   const lines = [
@@ -977,7 +1158,7 @@ function showToast(message) {
 }
 
 /**
- * Hydrate Saved Group Session & Query Params
+ * Hydrate Initial State from localStorage & Query Params
  */
 function hydrateInitialState() {
   const saved = loadGroupSession();
@@ -985,22 +1166,26 @@ function hydrateInitialState() {
     state.group.targetCount = Math.max(2, Math.min(20, Number(saved.targetCount) || 8));
     state.group.eventTitle = saved.eventTitle || "";
     state.group.votes = saved.votes || [];
-    if (saved.area) {
-      setArea(saved.area);
-    }
+    if (saved.area) setArea(saved.area);
   }
-  updateStartGroupBadge();
 
   const params = new URLSearchParams(window.location.search);
-  if (params.get("mode") === "vote") {
-    openMemberVoteIntro(params);
+
+  // 1. Online Live Room link (?room=xxxx&n=8&area=...&title=...)
+  const roomParam = sanitizeRoomId(params.get("room"));
+  if (roomParam) {
+    enterLiveRoom({
+      id: roomParam,
+      targetCount: params.get("n") || 8,
+      eventTitle: params.get("title") || "",
+      area: params.get("area") || "",
+    });
     return;
   }
 
+  // 2. Shared result link (?style=xxxx&area=...)
   const areaParam = params.get("area");
-  if (areaParam) {
-    setArea(areaParam);
-  }
+  if (areaParam) setArea(areaParam);
 
   const styleId = params.get("style");
   if (!styleId) return;
@@ -1034,7 +1219,7 @@ function bindEvents() {
     setView("start");
   });
 
-  // Area sync
+  // Area inputs
   els.startAreaInput.addEventListener("input", (e) => setArea(e.target.value));
   els.startAreaClear.addEventListener("click", () => {
     setArea("");
@@ -1045,7 +1230,7 @@ function bindEvents() {
 
   // Start view actions
   els.btnStartQuiz.addEventListener("click", () => startQuiz("solo"));
-  els.btnOpenGroup.addEventListener("click", openGroupBoard);
+  els.btnOpenGroup.addEventListener("click", openGroupCreator);
   els.btnRandomPick.addEventListener("click", startRandomPick);
   els.btnCopyAppUrl.addEventListener("click", () => {
     copyText(getBaseUrl(), "「呑み決め」のURLをコピーしました！");
@@ -1054,7 +1239,7 @@ function bindEvents() {
   // Quiz back
   els.btnQuizBack.addEventListener("click", handleQuizBack);
 
-  // Group board events
+  // Group creator view
   els.btnTargetMinus.addEventListener("click", () =>
     setGroupTargetCount(state.group.targetCount - 1)
   );
@@ -1063,50 +1248,77 @@ function bindEvents() {
   );
   els.groupEventInput.addEventListener("input", (e) => {
     state.group.eventTitle = e.target.value.trim();
-    updateGroupInviteLinks();
-    persistGroup();
+    persistOfflineGroup();
   });
-  els.btnCopyInviteUrl.addEventListener("click", () => {
-    copyText(buildGroupInviteUrl(), "メンバー招待URLをコピーしました！");
+  els.btnCreateLiveRoom.addEventListener("click", createAndEnterLiveRoom);
+  els.btnReopenLastRoom.addEventListener("click", () => {
+    const last = loadLastRoom();
+    if (last && last.id) {
+      enterLiveRoom(last);
+    }
   });
-  els.btnCopyInviteMsg.addEventListener("click", () => {
-    const inviteUrl = buildGroupInviteUrl();
-    const titlePart = state.group.eventTitle ? `「${state.group.eventTitle}」` : "今夜の飲み会";
-    const areaPart = state.area ? `（${state.area}周辺）` : "";
-    const msg = `${titlePart}${areaPart}の居酒屋をみんなで決めよう！🍻\n4択に答えて出た回答コードをこのグループに返信してね（目標${state.group.targetCount}人）\n${inviteUrl}`;
-    copyText(msg, "LINE用の招待メッセージとURLをコピーしました！");
-  });
-  els.btnImportVotes.addEventListener("click", handleImportVotes);
-  els.btnGroupDecide.addEventListener("click", triggerGroupDecision);
+
+  // Offline relay fallback
   els.btnStartRelay.addEventListener("click", () => {
     state.group.relayCurrentName = "";
     startQuiz("relay");
   });
+  els.btnGroupDecide.addEventListener("click", triggerOfflineGroupDecision);
   els.btnGroupClear.addEventListener("click", () => {
     state.group.votes = [];
     clearGroupSession();
-    persistGroup();
-    renderGroupBoard();
-    showToast("集めた回答をすべてリセットしました");
+    persistOfflineGroup();
+    renderGroupCreator();
+    showToast("端末内の回答をリセットしました");
   });
 
-  // Member invite events
-  els.btnVoteBegin.addEventListener("click", () => {
-    state.memberVote.memberName = els.voteMemberName.value.trim();
-    startQuiz("member-vote");
+  // Live room events
+  els.btnRoomRefresh.addEventListener("click", async () => {
+    if (state.room.subscriber) {
+      await state.room.subscriber.syncNow();
+      showToast("最新の回答状況を取得しました");
+    }
   });
-  els.btnCopyVoteCode.addEventListener("click", () => {
-    copyText(state.memberVote.shareMessage, "回答コードをコピーしました！LINEに貼り付けて送信してください");
+  els.btnRoomShowResult.addEventListener("click", triggerLiveRoomDecision);
+
+  els.btnRoomVoteStart.addEventListener("click", () => {
+    state.room.pendingVoterId = state.room.myVoterId;
+    state.room.pendingName = els.roomMyName.value.trim();
+    startQuiz("room-vote");
   });
-  els.btnVoteRedo.addEventListener("click", () => startQuiz("member-vote"));
-  els.btnVoteGoHome.addEventListener("click", () => setView("start"));
+
+  els.btnRoomRevote.addEventListener("click", () => {
+    const existing = state.room.votes.find((v) => v.voterId === state.room.myVoterId);
+    state.room.pendingVoterId = state.room.myVoterId;
+    state.room.pendingName = existing ? existing.name : "";
+    startQuiz("room-vote");
+  });
+
+  els.btnRoomProxyVote.addEventListener("click", () => {
+    const nextNum = state.room.votes.length + 1;
+    state.room.pendingVoterId = generateProxyVoterId();
+    state.room.pendingName = `メンバー${nextNum}`;
+    startQuiz("room-proxy");
+  });
+
+  els.btnCopyRoomUrl.addEventListener("click", () => {
+    copyText(buildRoomShareUrl(), "集計ルームのURLをコピーしました！");
+  });
+
+  els.btnCopyRoomMsg.addEventListener("click", () => {
+    const roomUrl = buildRoomShareUrl();
+    const titlePart = state.room.eventTitle ? `「${state.room.eventTitle}」` : "今夜の飲み会";
+    const areaPart = state.area ? `（${state.area}周辺）` : "";
+    const msg = `${titlePart}${areaPart}の居酒屋をみんなで決めよう！🍻\n下のリンクを開いて4択を選ぶだけで自動集計されます（目標${state.room.targetCount}人・返信不要）\n${roomUrl}`;
+    copyText(msg, "LINE用の案内文とルームURLをコピーしました！");
+  });
 
   // Relay pass events
   els.btnRelayNextStart.addEventListener("click", () => {
     state.group.relayCurrentName = els.relayNextName.value.trim();
     startQuiz("relay");
   });
-  els.btnRelayBackBoard.addEventListener("click", openGroupBoard);
+  els.btnRelayBackBoard.addEventListener("click", openGroupCreator);
 
   // Result view events
   els.btnCopyLink.addEventListener("click", () => {
@@ -1115,7 +1327,14 @@ function bindEvents() {
     copyText(buildResultShareUrl(current.style.id), "結果の専用URLをコピーしました！");
   });
   els.btnCopyResult.addEventListener("click", copyResultToClipboard);
-  els.btnBackGroupBoard.addEventListener("click", openGroupBoard);
+  els.btnBackGroupBoard.addEventListener("click", () => {
+    if (state.resultMode === "room" && state.room.id) {
+      renderLiveRoom();
+      setView("room");
+    } else {
+      openGroupCreator();
+    }
+  });
   els.btnRetryQuiz.addEventListener("click", () => startQuiz("solo"));
   els.btnRerollRandom.addEventListener("click", startRandomPick);
 
@@ -1127,9 +1346,7 @@ function bindEvents() {
     if (e.key >= "1" && e.key <= "4") {
       const idx = Number(e.key) - 1;
       const cards = els.choicesGrid.querySelectorAll(".choice-card");
-      if (cards[idx]) {
-        cards[idx].click();
-      }
+      if (cards[idx]) cards[idx].click();
     } else if (e.key === "Backspace") {
       e.preventDefault();
       handleQuizBack();
