@@ -98,7 +98,10 @@
                   <path d="m12 5 7 7-7 7" />
                 </svg>
               </button>
-              <button type="button" id="btn-random-pick" class="btn btn-secondary">
+              <button type="button" id="btn-open-group" class="btn btn-vermilion">
+                <span id="btn-open-group-label">みんなで集計（8人など）</span>
+              </button>
+              <button type="button" id="btn-random-pick" class="btn btn-secondary btn-start-sub">
                 <span>運まかせで一発決定</span>
               </button>
             </div>
@@ -111,8 +114,8 @@
             <span class="feature-label">約20秒でサクッと完了</span>
           </div>
           <div class="feature-item">
-            <span class="feature-num">全16スタイル</span>
-            <span class="feature-label">せんべろから隠れ家まで</span>
+            <span class="feature-num">複数人集計</span>
+            <span class="feature-label">8人分まとめて自動選定</span>
           </div>
           <div class="feature-item">
             <span class="feature-num">地図連携</span>
@@ -138,6 +141,11 @@
 
       <!-- Quiz View -->
       <section id="view-quiz" class="view" aria-live="polite">
+        <div id="quiz-mode-banner" class="relay-banner" hidden>
+          <span id="quiz-mode-banner-text"></span>
+          <span id="quiz-mode-banner-sub"></span>
+        </div>
+
         <div class="quiz-header">
           <div class="progress-meta">
             <div class="step-indicator">
@@ -164,6 +172,210 @@
           <div id="choices-grid" class="choices-grid" role="list"></div>
           <div id="answer-trail" class="answer-trail" aria-label="これまでの選択"></div>
         </div>
+      </section>
+
+      <!-- Group Tally Board View (Host / Organizer) -->
+      <section id="view-group" class="view" aria-labelledby="group-board-title">
+        <article class="group-card">
+          <h2 id="group-board-title" class="group-card-title">みんなで呑み決め（グループ集計）</h2>
+          <p class="group-card-desc">
+            目標人数ぶんの選択結果がたまると、全員の希望をもとにベストな居酒屋を自動選定します。LINEでコードを集めることも、1台の端末で順番に入力することもできます。
+          </p>
+
+          <div class="group-settings-grid">
+            <div class="field-group field-full">
+              <span class="field-label">目標人数（初期設定：8人）</span>
+              <div class="stepper-row">
+                <div class="stepper-box">
+                  <button type="button" id="btn-target-minus" class="stepper-btn" aria-label="人数を減らす">−</button>
+                  <span id="group-target-val" class="stepper-val">8人</span>
+                  <button type="button" id="btn-target-plus" class="stepper-btn" aria-label="人数を増やす">+</button>
+                </div>
+                <div id="group-count-presets" class="count-presets" role="group" aria-label="よく使う人数"></div>
+              </div>
+            </div>
+
+            <div class="field-group">
+              <label for="group-event-input" class="field-label">飲み会の名前（任意）</label>
+              <input
+                id="group-event-input"
+                class="text-input"
+                type="text"
+                placeholder="例：金曜のチーム飲み"
+                autocomplete="off"
+              />
+            </div>
+
+            <div class="field-group">
+              <label for="group-area-input" class="field-label">飲むエリア（任意）</label>
+              <input
+                id="group-area-input"
+                class="text-input"
+                type="text"
+                placeholder="例：渋谷、新橋、梅田..."
+                autocomplete="off"
+              />
+            </div>
+          </div>
+        </article>
+
+        <!-- Progress & Collected Votes -->
+        <article class="group-card">
+          <div class="tally-progress-head">
+            <div class="tally-count">
+              現在 <strong id="tally-current-num">0</strong> / <span id="tally-target-num">8</span>人
+            </div>
+            <span id="tally-status-note" class="tally-status-note">あと 8人 で自動選定できます</span>
+          </div>
+          <div class="tally-bar-outer" aria-hidden="true">
+            <div id="tally-bar-inner" class="tally-bar-inner"></div>
+          </div>
+
+          <div id="votes-list" class="votes-list"></div>
+
+          <div class="tally-cta-row">
+            <button type="button" id="btn-group-decide" class="btn btn-primary" disabled>
+              <span id="btn-group-decide-label">あと 8人 集まると居酒屋を選定できます</span>
+            </button>
+            <button type="button" id="btn-start-relay" class="btn btn-vermilion">
+              <span id="btn-start-relay-label">この端末で順番に入力する（1人目〜）</span>
+            </button>
+          </div>
+
+          <div class="group-clear-row">
+            <button type="button" id="btn-group-clear" class="text-danger-btn" hidden>集めた回答をすべてリセット</button>
+          </div>
+        </article>
+
+        <!-- Method A: Collect via LINE Invite & Paste -->
+        <article class="group-card">
+          <h3 class="group-card-title">LINEでみんなの回答を集める</h3>
+          <p class="group-card-desc">
+            ① 招待リンクをLINEグループに送る → ② メンバーから届いた回答コードを下の欄にまとめて貼り付けるだけで取り込めます（雑談や時刻が混ざっていても自動抽出します）。
+          </p>
+
+          <div class="share-url-preview">
+            <span id="group-invite-url-text" class="share-url-text"></span>
+            <button type="button" id="btn-copy-invite-url" class="btn-mini-copy">招待URLコピー</button>
+          </div>
+
+          <div class="invite-actions" style="margin-bottom: 16px;">
+            <a
+              id="btn-line-invite"
+              class="btn btn-share btn-line"
+              href="#"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span>LINEで招待を送る</span>
+            </a>
+            <button type="button" id="btn-copy-invite-msg" class="btn btn-secondary btn-share">
+              <span>案内文ごとコピー</span>
+            </button>
+          </div>
+
+          <label for="group-paste-input" class="field-label" style="display: block; margin-bottom: 6px;">
+            届いた回答コードをまとめて貼り付け（何人分でも一括OK）
+          </label>
+          <textarea
+            id="group-paste-input"
+            class="paste-textarea"
+            placeholder="例：&#10;[呑み決め] 田中 | NM:1112&#10;[呑み決め] 佐藤 | NM:1222&#10;LINEトークをそのままコピペしてもOKです"
+          ></textarea>
+          <button type="button" id="btn-import-votes" class="btn btn-secondary" style="width: 100%;">
+            <span>貼り付けた回答を取り込む</span>
+          </button>
+        </article>
+      </section>
+
+      <!-- Member Invite Intro View (Opened via ?mode=vote) -->
+      <section id="view-vote-intro" class="view" aria-labelledby="vote-intro-title">
+        <article class="group-card">
+          <span class="result-kicker" style="display: block; margin-bottom: 8px;">グループ呑み決め・メンバー回答</span>
+          <h2 id="vote-intro-title" class="group-card-title">今夜の居酒屋、あなたの希望を4択でどうぞ！</h2>
+          <p id="vote-intro-desc" class="group-card-desc">
+            4つの質問に答えると、幹事へ送る短い回答コードが発行されます。
+          </p>
+
+          <div class="field-group" style="margin-bottom: 18px;">
+            <label for="vote-member-name" class="field-label">お名前・ニックネーム（任意）</label>
+            <input
+              id="vote-member-name"
+              class="text-input"
+              type="text"
+              placeholder="例：たなか、ゆうき（空欄でもOK）"
+              autocomplete="off"
+            />
+          </div>
+
+          <button type="button" id="btn-vote-begin" class="btn btn-primary" style="width: 100%;">
+            <span>4択の回答をはじめる</span>
+          </button>
+        </article>
+      </section>
+
+      <!-- Member Vote Done View (Code Output to Send Back via LINE) -->
+      <section id="view-vote-done" class="view" aria-labelledby="vote-done-title">
+        <article class="group-card">
+          <span class="result-kicker" style="display: block; margin-bottom: 8px;">回答完了！</span>
+          <h2 id="vote-done-title" class="group-card-title">この回答コードをLINEグループに送ってください</h2>
+          <p class="group-card-desc">
+            幹事が全員分のコードをまとめて貼り付けると、みんなの希望に一番合う居酒屋が自動選定されます。
+          </p>
+
+          <div id="vote-done-code-box" class="code-highlight-box"></div>
+
+          <div class="tally-cta-row" style="margin-bottom: 14px;">
+            <button type="button" id="btn-copy-vote-code" class="btn btn-primary">
+              <span>回答コードをコピー（LINEに貼る）</span>
+            </button>
+            <a
+              id="btn-line-vote-reply"
+              class="btn btn-line"
+              href="#"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span>LINEでそのまま送る</span>
+            </a>
+          </div>
+
+          <p id="vote-done-personal-note" class="group-card-desc" style="margin-bottom: 12px;"></p>
+
+          <div class="result-footer-actions">
+            <button type="button" id="btn-vote-redo" class="btn btn-secondary">回答を選び直す</button>
+            <button type="button" id="btn-vote-go-home" class="btn btn-secondary">トップ画面へ</button>
+          </div>
+        </article>
+      </section>
+
+      <!-- Relay Pass View (Single Device Turn-by-Turn Input) -->
+      <section id="view-relay-pass" class="view" aria-labelledby="relay-pass-title">
+        <article class="group-card" style="text-align: center;">
+          <span id="relay-pass-kicker" class="result-kicker" style="display: block; margin-bottom: 8px;">回答を記録しました</span>
+          <h2 id="relay-pass-title" class="group-card-title">次の人に端末を渡してください</h2>
+          <p id="relay-pass-desc" class="group-card-desc"></p>
+
+          <div class="field-group" style="text-align: left; margin-bottom: 18px;">
+            <label for="relay-next-name" class="field-label">次の人のお名前（任意）</label>
+            <input
+              id="relay-next-name"
+              class="text-input"
+              type="text"
+              placeholder="空欄なら自動で「2人目」などになります"
+              autocomplete="off"
+            />
+          </div>
+
+          <div class="tally-cta-row">
+            <button type="button" id="btn-relay-next-start" class="btn btn-primary">
+              <span id="btn-relay-next-label">2人目の4択をはじめる</span>
+            </button>
+            <button type="button" id="btn-relay-back-board" class="btn btn-secondary">
+              <span>集計ボードに戻る</span>
+            </button>
+          </div>
+        </article>
       </section>
 
       <!-- Deciding / Slot View -->
@@ -300,12 +512,22 @@
           </div>
         </article>
 
+        <!-- Group Vote Breakdown (Visible only in group result mode) -->
+        <section id="group-breakdown-card" class="group-breakdown-card" aria-label="みんなの投票内訳" hidden>
+          <div class="breakdown-head">
+            <h3 id="breakdown-title" class="breakdown-title">みんなの希望内訳</h3>
+            <span id="breakdown-members" class="breakdown-members"></span>
+          </div>
+          <div id="breakdown-grid" class="breakdown-grid"></div>
+        </section>
+
         <section id="runners-section" class="runners-section" aria-label="次点のおすすめ候補">
           <h3 class="runners-heading">こちらもアリ！次点の候補（タップで切替）</h3>
           <div id="runners-grid" class="runners-grid"></div>
         </section>
 
         <div class="result-footer-actions">
+          <button type="button" id="btn-back-group-board" class="btn btn-secondary" hidden>集計ボードに戻る</button>
           <button type="button" id="btn-retry-quiz" class="btn btn-secondary">もう一度4択で選び直す</button>
           <button type="button" id="btn-reroll-random" class="btn btn-vermilion">別のお店を運まかせで引く</button>
         </div>
